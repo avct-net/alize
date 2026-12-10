@@ -1,0 +1,27 @@
+{
+  "id": "card-326",
+  "address": "0xdEAC1dD2256e2055C67bF5b08EF2BE68b64eFc08",
+  "cardId": "326",
+  "memberType": 7,
+  "name": "AIXDIFF",
+  "sigle": "AIXDIFF",
+  "countryCode": "FR",
+  "departmentCode": "13",
+  "departmentName": "Bouches-du-Rhône",
+  "regionName": "Provence-Alpes-Côte d'Azur",
+  "postalCode": "13100",
+  "communeName": "Aix-en-Provence",
+  "coordinates": [
+    5.3879,
+    43.536
+  ],
+  "images": [
+    "/api/uploads/profile/profile-1796677193400-3e5a4e6a0a6d.png"
+  ],
+  "description": "",
+  "isBoostable": true,
+  "isActive": true,
+  "createdAt": "2026-12-07T21:00:03.691Z",
+  "validatedBy": "0x866BB7BA782939E68402e1d99114d29a745599d4",
+  "validatedAt": "2026-12-07T21:17:32.406Z"
+}

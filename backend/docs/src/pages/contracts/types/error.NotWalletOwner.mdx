@@ -1,0 +1,20 @@
+---
+title: "NotWalletOwner"
+description: "Thrown when a wallet operation is called by an address other than the wallet owner."
+---
+
+# NotWalletOwner
+
+Thrown when a wallet operation is called by an address other than the wallet owner.
+
+```solidity
+error NotWalletOwner(address caller, address owner);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| caller | `address` | Actual caller address. |
+| owner | `address` | Expected wallet owner address. |
+

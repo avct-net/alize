@@ -1,0 +1,20 @@
+---
+title: "ProjectHasUncorrectedCoupons"
+description: "Thrown when attempting to refund a canceled project escrow while uncorrected coupons remain."
+---
+
+# ProjectHasUncorrectedCoupons
+
+Thrown when attempting to refund a canceled project escrow while uncorrected coupons remain.
+
+```solidity
+error ProjectHasUncorrectedCoupons(bytes32 projectId, uint256 remainingUncorrected);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| projectId | `bytes32` | Project identifier. |
+| remainingUncorrected | `uint256` | Number of active coupons not yet corrected. |
+

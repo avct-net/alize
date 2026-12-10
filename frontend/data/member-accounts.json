@@ -1,0 +1,40 @@
+{
+  "accounts": [
+    {
+      "email": "ludo@avct.net",
+      "passwordSalt": "7b2a8af20f6433292e7a2a51ab8abb7e",
+      "passwordHash": "2f13bd32bf9784c5a4e47586dbff07400b186f3ab5f9d8e9f2978b4176651ad65a2fd14f668ff46cba525ebd40ce196198737190bc847ffee07562a7f285e7bb",
+      "address": "0xc7Fe2947C8a2cE85643d76925f318f719cF16381",
+      "createdAt": "2026-12-10T18:32:57.948Z",
+      "updatedAt": "2026-12-10T18:34:50.171Z",
+      "membership": {
+        "memberAddress": "0xc7Fe2947C8a2cE85643d76925f318f719cF16381",
+        "walletAddress": "0xc7Fe2947C8a2cE85643d76925f318f719cF16381",
+        "cardId": "530",
+        "memberType": 6,
+        "name": "LUDO75",
+        "sigle": "LUDO75",
+        "avatarUrl": "/api/uploads/profile/profile-1796927641230-a25171a232e9.png",
+        "location": {
+          "countryCode": "FR",
+          "countryLabel": "France",
+          "postalCode": "75018",
+          "communeName": "Paris",
+          "departmentCode": "75",
+          "departmentName": "Paris",
+          "regionCode": "11",
+          "regionName": "Île-de-France",
+          "coordinates": [
+            2.347,
+            48.8589
+          ]
+        },
+        "mode": "onchain",
+        "isActive": true,
+        "txHash": "0x9b9fee1f676d504653f35a36f672a6258ce5c48bc75880b45b7001716705e907",
+        "paymentRef": "0xbe8a41adffd0ea1069baca760a754d52232a415695c82a9e820bd59db6274ca7",
+        "createdAt": "2026-12-10T18:34:41.767Z"
+      }
+    }
+  ]
+}

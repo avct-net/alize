@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" fill="none">
+  <rect width="800" height="450" fill="#EFECE6"/>
+  <rect x="0" y="340" width="800" height="110" fill="#DED8CE"/>
+  <rect x="110" y="90" width="160" height="200" fill="#FFFFFF" stroke="#D6CFC4" stroke-width="2"/>
+  <rect x="135" y="115" width="110" height="150" fill="#D97706" opacity="0.22"/>
+  <rect x="320" y="75" width="180" height="215" fill="#FFFFFF" stroke="#D6CFC4" stroke-width="2"/>
+  <circle cx="410" cy="182" r="56" fill="#111827" opacity="0.82"/>
+  <rect x="550" y="105" width="140" height="185" fill="#FFFFFF" stroke="#D6CFC4" stroke-width="2"/>
+  <rect x="575" y="130" width="90" height="135" fill="#2563EB" opacity="0.18"/>
+  <text x="40" y="420" font-family="system-ui, sans-serif" font-size="14" fill="#78716C" letter-spacing="1">CACN — GALERIE NORD</text>
+</svg>

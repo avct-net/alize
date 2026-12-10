@@ -1,0 +1,33 @@
+---
+title: "AccessRequest"
+description: "EIP-712 QR code validation request signed by a member for a service action."
+---
+
+# AccessRequest
+
+EIP-712 QR code validation request signed by a member for a service action.
+
+```solidity
+struct AccessRequest {
+    address member;
+    uint256 cardId;
+    uint256 serviceId;
+    address venue;
+    GeoLocation location;
+    uint256 nonce;
+    uint256 deadline;
+}
+```
+
+**Properties**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| member | `address` |  |
+| cardId | `uint256` |  |
+| serviceId | `uint256` |  |
+| venue | `address` |  |
+| location | `GeoLocation` |  |
+| nonce | `uint256` |  |
+| deadline | `uint256` |  |
+

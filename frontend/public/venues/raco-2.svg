@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" fill="none">
+  <rect width="800" height="450" fill="#F8FAFC"/>
+  <rect x="0" y="340" width="800" height="110" fill="#E2E8F0"/>
+  <rect x="120" y="95" width="560" height="205" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="2"/>
+  <rect x="165" y="135" width="200" height="125" fill="#0F172A" opacity="0.82"/>
+  <rect x="410" y="135" width="225" height="55" fill="#2563EB" opacity="0.24"/>
+  <rect x="410" y="205" width="225" height="55" fill="#94A3B8" opacity="0.32"/>
+  <text x="40" y="420" font-family="system-ui, sans-serif" font-size="14" fill="#64748B" letter-spacing="1">RACO — RENCONTRES TERRITORIALES</text>
+</svg>

@@ -1,0 +1,66 @@
+---
+title: "IPriceOracle"
+description: "Chainlink-compatible external price oracle interface returning ALZE/EUR exchange rate data."
+---
+
+# IPriceOracle
+
+**Title:** IPriceOracle
+
+**Author:** Alize Chain
+
+Chainlink-compatible external price oracle interface returning ALZE/EUR exchange rate data.
+
+<i>
+
+Answer represents the EUR price of 1 ALZE scaled by `decimals()`.
+
+</i>
+
+## Functions
+
+<a id="decimals"></a>
+
+### decimals
+
+Returns the number of decimals of the oracle answer.
+
+```solidity
+function decimals() external view returns (uint8);
+```
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint8` | Decimal precision of the price feed. |
+
+<a id="latestrounddata"></a>
+
+### latestRoundData
+
+Returns the latest round price data from the external oracle.
+
+```solidity
+function latestRoundData()
+        external
+        view
+        returns (
+            uint80 roundId,
+            int256 answer,
+            uint256 startedAt,
+            uint256 updatedAt,
+            uint80 answeredInRound
+        );
+```
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| roundId | `uint80` | Round identifier. |
+| answer | `int256` | Price of 1 ALZE in EUR scaled by `decimals()`. |
+| startedAt | `uint256` | Timestamp when the round started. |
+| updatedAt | `uint256` | Timestamp when the round was last updated. |
+| answeredInRound | `uint80` | Round ID in which the answer was computed. |
+

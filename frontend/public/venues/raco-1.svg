@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" fill="none">
+  <rect width="800" height="450" fill="#EFF6FF"/>
+  <rect x="0" y="340" width="800" height="110" fill="#DBEAFE"/>
+  <circle cx="250" cy="195" r="70" fill="#1D4ED8" opacity="0.16"/>
+  <circle cx="400" cy="195" r="70" fill="#111827" opacity="0.78"/>
+  <circle cx="550" cy="195" r="70" fill="#2563EB" opacity="0.22"/>
+  <line x1="250" y1="195" x2="550" y2="195" stroke="#1E3A8A" stroke-width="2" stroke-dasharray="6 6"/>
+  <text x="40" y="420" font-family="system-ui, sans-serif" font-size="14" fill="#475569" letter-spacing="1">RACO — RÉSEAU ART CONTEMPORAIN OCCITANIE</text>
+</svg>

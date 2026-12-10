@@ -1,0 +1,29 @@
+---
+title: "GeoLocation"
+description: "Administrative geographic implantation using ISO 3166-1 alpha-2 and ISO 3166-2 local code."
+---
+
+# GeoLocation
+
+Administrative geographic implantation using ISO 3166-1 alpha-2 and ISO 3166-2 local code.
+
+<i>
+
+Contains no GPS coordinates, postal address, or personal tracking data.
+
+</i>
+
+```solidity
+struct GeoLocation {
+    bytes2 countryCode;
+    bytes3 subdivisionCode;
+}
+```
+
+**Properties**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| countryCode | `bytes2` |  |
+| subdivisionCode | `bytes3` |  |
+

@@ -1,0 +1,96 @@
+---
+title: "MockERC1271Wallet"
+description: "Minimal ERC-1271 smart contract wallet mock used to verify contract-signature validation in ActionValidator."
+---
+
+# MockERC1271Wallet
+
+**Inherits:** IERC1271, IERC721Receiver
+
+**Title:** MockERC1271Wallet
+
+**Author:** Alize Chain
+
+Minimal ERC-1271 smart contract wallet mock used to verify contract-signature validation in ActionValidator.
+
+## Constants
+
+### owner
+
+Authorized EOA signer for this smart wallet.
+
+```solidity
+address public immutable owner;
+```
+
+## Functions
+
+<a id="constructor-address"></a>
+
+### constructor
+
+Initializes the ERC-1271 wallet with its EOA signer.
+
+```solidity
+constructor(address owner_);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| owner_ | `address` | Signer address validating signatures via `isValidSignature`. |
+
+<a id="isvalidsignature-bytes32-bytes"></a>
+
+### isValidSignature
+
+Validates an EIP-712 digest against the wallet's EOA owner signature.
+
+```solidity
+function isValidSignature(bytes32 hash, bytes calldata signature) external view returns (bytes4 magicValue);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| hash | `bytes32` | Digest hash to verify. |
+| signature | `bytes` | Signature bytes produced by `owner`. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| magicValue | `bytes4` | ERC-1271 magic value `0x1626ba7e` if valid, `0xffffffff` otherwise. |
+
+<a id="onerc721received-address-address-uint256-bytes"></a>
+
+### onERC721Received
+
+Accepts Soulbound ERC-721 MembershipCard safe mints.
+
+```solidity
+function onERC721Received(
+        address,
+        address,
+        uint256,
+        bytes calldata
+    ) external pure returns (bytes4);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| _ | `address` |  |
+| _ | `address` |  |
+| _ | `uint256` |  |
+| _ | `bytes` |  |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `bytes4` | ERC721Receiver selector. |
+

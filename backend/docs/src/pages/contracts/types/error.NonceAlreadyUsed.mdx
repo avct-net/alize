@@ -1,0 +1,20 @@
+---
+title: "NonceAlreadyUsed"
+description: "Thrown when a signer's nonce has already been consumed."
+---
+
+# NonceAlreadyUsed
+
+Thrown when a signer's nonce has already been consumed.
+
+```solidity
+error NonceAlreadyUsed(address signer, uint256 nonce);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| signer | `address` | Signer address. |
+| nonce | `uint256` | Already consumed nonce. |
+

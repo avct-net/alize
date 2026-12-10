@@ -1,0 +1,25 @@
+{
+  "id": "card-233",
+  "address": "0x232CbB1176080e7BBa7BAEA9CF8a956F0e84dF51",
+  "cardId": "233",
+  "memberType": 6,
+  "name": "AIX13100",
+  "sigle": "13100",
+  "countryCode": "FR",
+  "departmentCode": "13",
+  "departmentName": "Bouches-du-Rhône",
+  "regionName": "Provence-Alpes-Côte d'Azur",
+  "postalCode": "13100",
+  "communeName": "Aix-en-Provence",
+  "coordinates": [
+    5.3879,
+    43.536
+  ],
+  "images": [
+    "/venues/cacn-1.svg"
+  ],
+  "description": "",
+  "isBoostable": false,
+  "isActive": true,
+  "createdAt": "2026-12-10T01:53:41.645Z"
+}

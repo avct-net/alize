@@ -1,0 +1,20 @@
+---
+title: "DeadlineExpired"
+description: "Thrown when a signed request or attestation is submitted after its deadline."
+---
+
+# DeadlineExpired
+
+Thrown when a signed request or attestation is submitted after its deadline.
+
+```solidity
+error DeadlineExpired(uint256 deadline, uint256 currentTimestamp);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| deadline | `uint256` | Expiration timestamp. |
+| currentTimestamp | `uint256` | Current block timestamp. |
+

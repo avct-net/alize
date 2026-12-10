@@ -1,0 +1,1617 @@
+---
+title: "ResilienceIndex"
+description: "Maintains distinct Cultural Resilience Index (IRC, 6 pillars) and Ecosystem Contribution Index (ICE, 4 pillars), multi-country territorial accumulators, convex generosity bonus, and O(1) snapshots."
+---
+
+# ResilienceIndex
+
+**Inherits:** AccessControl, [IResilience](/contracts/interfaces/interface.IResilience)
+
+**Title:** ResilienceIndex
+
+**Author:** Alize Chain
+
+Maintains distinct Cultural Resilience Index (IRC, 6 pillars) and Ecosystem Contribution Index
+        (ICE, 4 pillars), multi-country territorial accumulators, convex generosity bonus, and O(1) snapshots.
+
+<i>
+
+IRC and ICE are never added together. All territorial aggregations and snapshot closures operate in O(1)
+     without iterating over countries, subdivisions, or members.
+
+</i>
+
+## State Variables
+
+### formulaVersion
+
+Active scoring formula version incremented on parameter changes.
+
+```solidity
+uint32 public formulaVersion = 1;
+```
+
+### generosityFactorK
+
+Convex generosity bonus factor K in BPS (default 5,000 = +50% max before cap).
+
+```solidity
+uint256 public generosityFactorK = 5_000;
+```
+
+### generosityBonusCapBps
+
+Maximum generosity bonus cap in BPS (default 5,000 = +50%).
+
+```solidity
+uint16 public generosityBonusCapBps = 5_000;
+```
+
+### maxBeneficiaryShareBps
+
+Maximum single-beneficiary share of engaged capital counted toward generosity bonus (default 5,000 = 50%).
+
+```solidity
+uint16 public maxBeneficiaryShareBps = 5_000;
+```
+
+### iceFinancialCapPerContribution
+
+Maximum ICE financial score increment per contribution event (prevents raw amount dominance).
+
+```solidity
+uint256 public iceFinancialCapPerContribution = 500;
+```
+
+### iceFinancialCapPerPeriod
+
+Maximum cumulative ICE financial score delta per period.
+
+```solidity
+uint256 public iceFinancialCapPerPeriod = 2_000;
+```
+
+### ircCouponSignalCap
+
+Maximum IRC support pillar delta per coupon event (diversity over raw volume).
+
+```solidity
+uint256 public ircCouponSignalCap = 400;
+```
+
+### _currentPeriodId
+
+<i>
+
+Active period ID (next snapshotId to be sealed).
+
+</i>
+
+```solidity
+uint256 private _currentPeriodId = 1;
+```
+
+### _totalRegistered
+
+<i>
+
+Global registered and counted member totals.
+
+</i>
+
+```solidity
+uint256 private _totalRegistered;
+```
+
+### _totalCounted
+
+```solidity
+uint256 private _totalCounted;
+```
+
+### _ircWeights
+
+<i>
+
+IRC 6-pillar weights in BPS (sum == 10,000).
+
+</i>
+
+```solidity
+uint16[6] private _ircWeights = [uint16(2_500), 1_500, 1_500, 1_500, 2_000, 1_000];
+```
+
+### _iceWeights
+
+<i>
+
+ICE 4-pillar weights in BPS (sum == 10,000).
+
+</i>
+
+```solidity
+uint16[4] private _iceWeights = [uint16(2_500), 2_500, 3_000, 2_000];
+```
+
+### _globalIrcPillars
+
+<i>
+
+Global cumulative IRC and ICE pillar accumulators.
+
+</i>
+
+```solidity
+uint256[6] private _globalIrcPillars;
+```
+
+### _globalIcePillars
+
+```solidity
+uint256[4] private _globalIcePillars;
+```
+
+### _members
+
+<i>
+
+Per-member state.
+
+</i>
+
+```solidity
+mapping(address member => MemberResilienceState state) private _members;
+```
+
+### _memberGeoKey
+
+<i>
+
+Current member registered location keys for atomic stock transfer on relocation.
+
+</i>
+
+```solidity
+mapping(address member => bytes32 geoKey) private _memberGeoKey;
+```
+
+### _memberCountryKey
+
+```solidity
+mapping(address member => bytes32 countryKey) private _memberCountryKey;
+```
+
+### _geoRegistered
+
+<i>
+
+Territorial and national member stocks (registered vs counted after first activity).
+
+</i>
+
+```solidity
+mapping(bytes32 geoKey => uint256) private _geoRegistered;
+```
+
+### _geoCounted
+
+```solidity
+mapping(bytes32 geoKey => uint256) private _geoCounted;
+```
+
+### _countryRegistered
+
+```solidity
+mapping(bytes32 countryKey => uint256) private _countryRegistered;
+```
+
+### _countryCounted
+
+```solidity
+mapping(bytes32 countryKey => uint256) private _countryCounted;
+```
+
+### _ircGeoPillars
+
+<i>
+
+Period-scoped territorial and national pillar accumulators.
+
+</i>
+
+```solidity
+mapping(uint256 periodId => mapping(bytes32 geoKey => uint256[6])) private _ircGeoPillars;
+```
+
+### _iceGeoPillars
+
+```solidity
+mapping(uint256 periodId => mapping(bytes32 geoKey => uint256[4])) private _iceGeoPillars;
+```
+
+### _ircCountryPillars
+
+```solidity
+mapping(uint256 periodId => mapping(bytes32 countryKey => uint256[6])) private _ircCountryPillars;
+```
+
+### _iceCountryPillars
+
+```solidity
+mapping(uint256 periodId => mapping(bytes32 countryKey => uint256[4])) private _iceCountryPillars;
+```
+
+### _periodActivities
+
+<i>
+
+Period-scoped global activity and realization counts.
+
+</i>
+
+```solidity
+mapping(uint256 periodId => uint256) private _periodActivities;
+```
+
+### _periodRealizations
+
+```solidity
+mapping(uint256 periodId => uint256) private _periodRealizations;
+```
+
+### _snapshots
+
+<i>
+
+Sealed historical snapshots indexed by snapshotId.
+
+</i>
+
+```solidity
+mapping(uint256 snapshotId => SnapshotData) private _snapshots;
+```
+
+### _recordedRealizations
+
+<i>
+
+Unique realization registry preventing replay.
+
+</i>
+
+```solidity
+mapping(bytes32 realizationId => bool) private _recordedRealizations;
+```
+
+### _couponIrcDeltas
+
+<i>
+
+Recorded coupon IRC and ICE deltas for exact unit reversal.
+
+</i>
+
+```solidity
+mapping(bytes32 couponId => DeltaRecord) private _couponIrcDeltas;
+```
+
+### _couponIceDeltas
+
+```solidity
+mapping(bytes32 contributionRef => DeltaRecord) private _couponIceDeltas;
+```
+
+### _targetGeoSupportCount
+
+<i>
+
+Distinct coupon supporters per target for diversity-weighted IRC tracking.
+
+</i>
+
+```solidity
+mapping(address target => mapping(bytes32 geoKey => uint256)) private _targetGeoSupportCount;
+```
+
+### _periodIceFinancialAccrued
+
+<i>
+
+Period ICE financial contribution delta per contributor for capping.
+
+</i>
+
+```solidity
+mapping(uint256 periodId => mapping(address contributor => uint256)) private _periodIceFinancialAccrued;
+```
+
+### _patronEngaged
+
+<i>
+
+Generosity accounting (O(1) with reciprocal neutralization and top-beneficiary diversity tracking).
+
+</i>
+
+```solidity
+mapping(address patron => uint256) private _patronEngaged;
+```
+
+### _totalDonatedGiven
+
+```solidity
+mapping(address patron => uint256) private _totalDonatedGiven;
+```
+
+### _totalDonatedReceived
+
+```solidity
+mapping(address beneficiary => uint256) private _totalDonatedReceived;
+```
+
+### _mutualNeutralized
+
+```solidity
+mapping(address patron => uint256) private _mutualNeutralized;
+```
+
+### _donatedPair
+
+```solidity
+mapping(address patron => mapping(address beneficiary => uint256)) private _donatedPair;
+```
+
+### _topBeneficiary
+
+```solidity
+mapping(address patron => address) private _topBeneficiary;
+```
+
+## Functions
+
+<a id="onlyrecorder"></a>
+
+### onlyRecorder
+
+Restricts caller to authorized `RECORDER_ROLE` contracts, reverting with `UnauthorizedCaller`.
+
+```solidity
+modifier onlyRecorder();
+```
+
+<a id="constructor-address"></a>
+
+### constructor
+
+Initializes ResilienceIndex with the interim admin multisig.
+
+```solidity
+constructor(address admin);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| admin | `address` | Address granted `DEFAULT_ADMIN_ROLE` and `MODERATOR_ROLE`. |
+
+<a id="onmemberactivated-address-membertype-address-geolocation"></a>
+
+### onMemberActivated
+
+Registers a newly activated member as pending with initial score 5,000 BPS. Restricted to RECORDER_ROLE.
+
+```solidity
+function onMemberActivated(
+        address member,
+        MemberType mType,
+        address sponsor,
+        GeoLocation calldata location
+    ) external onlyRecorder;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| member | `address` | Member address. |
+| mType | `MemberType` | MemberType of the member. |
+| sponsor | `address` | Sponsor address (address(0) if none). |
+| location | `GeoLocation` | Initial declared administrative location. |
+
+<a id="onmemberactivestatechanged-address-bool"></a>
+
+### onMemberActiveStateChanged
+
+Updates a member's active state tracking inside ResilienceIndex. Restricted to RECORDER_ROLE.
+
+```solidity
+function onMemberActiveStateChanged(address member, bool active) external onlyRecorder;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| member | `address` | Member address. |
+| active | `bool` | New active status. |
+
+<a id="onmemberlocationchanged-address-geolocation-geolocation"></a>
+
+### onMemberLocationChanged
+
+Atomically transfers territorial stock counters on member relocation. Restricted to RECORDER_ROLE.
+
+```solidity
+function onMemberLocationChanged(
+        address member,
+        GeoLocation calldata oldLocation,
+        GeoLocation calldata newLocation
+    ) external onlyRecorder;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| member | `address` | Member address. |
+| oldLocation | `GeoLocation` | Previous administrative location. |
+| newLocation | `GeoLocation` | New administrative location. |
+
+<a id="recordactivity-address-uint256-geolocation"></a>
+
+### recordActivity
+
+Records a validated service activity; first activity moves member into diversity counters. Restricted to RECORDER_ROLE.
+
+```solidity
+function recordActivity(address member, uint256 serviceId, GeoLocation calldata location) external onlyRecorder;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| member | `address` | Member address. |
+| serviceId | `uint256` | Service identifier. |
+| location | `GeoLocation` | Territorial location of the activity. |
+
+<a id="recordrealization-address-bytes32-geolocation"></a>
+
+### recordRealization
+
+Records a unique completed realization at a territory. Restricted to RECORDER_ROLE.
+
+```solidity
+function recordRealization(
+        address member,
+        bytes32 realizationId,
+        GeoLocation calldata location
+    ) external onlyRecorder;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| member | `address` | Member address. |
+| realizationId | `bytes32` | Unique realization identifier. |
+| location | `GeoLocation` | Territorial location of the realization. |
+
+<a id="recordengagement-address-uint256-uint8-geolocation"></a>
+
+### recordEngagement
+
+Records a staking or delegation engagement signal. Restricted to RECORDER_ROLE.
+
+```solidity
+function recordEngagement(
+        address member,
+        uint256 amount,
+        uint8 kind,
+        GeoLocation calldata location
+    ) external onlyRecorder;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| member | `address` | Member address. |
+| amount | `uint256` | Engaged ALZE amount. |
+| kind | `uint8` | Engagement kind constant. |
+| location | `GeoLocation` | Member accounting location. |
+
+<a id="recorddonation-address-address-uint256-uint256-geolocation-geolocation"></a>
+
+### recordDonation
+
+Records a delegated donation commitment for net generosity accounting. Restricted to RECORDER_ROLE.
+
+```solidity
+function recordDonation(
+        address patron,
+        address beneficiary,
+        uint256 donatedAmount,
+        uint256 totalAmount,
+        GeoLocation calldata patronLocation,
+        GeoLocation calldata beneficiaryLocation
+    ) external onlyRecorder;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| patron | `address` | Supporting patron address. |
+| beneficiary | `address` | Supported beneficiary address. |
+| donatedAmount | `uint256` | Donated portion in ALZE. |
+| totalAmount | `uint256` | Total delegation amount in ALZE. |
+| patronLocation | `GeoLocation` | Patron accounting location. |
+| beneficiaryLocation | `GeoLocation` | Beneficiary accounting location. |
+
+<a id="recordcouponsupport-address-bytes32-uint256-uint8-geolocation"></a>
+
+### recordCouponSupport
+
+Records an IRC support coupon signal for a target/project. Restricted to RECORDER_ROLE.
+
+```solidity
+function recordCouponSupport(
+        address target,
+        bytes32 couponId,
+        uint256 amount,
+        uint8 targetKind,
+        GeoLocation calldata location
+    ) external onlyRecorder;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| target | `address` | Member or project owner address. |
+| couponId | `bytes32` | Coupon identifier. |
+| amount | `uint256` | Supported ALZE amount. |
+| targetKind | `uint8` | Target kind (0 = member, 1 = project). |
+| location | `GeoLocation` | Captured IRC location. |
+
+<a id="recordcontribution-address-bytes32-uint256-uint8-geolocation"></a>
+
+### recordContribution
+
+Records an ICE ecosystem contribution signal. Restricted to RECORDER_ROLE.
+
+```solidity
+function recordContribution(
+        address contributor,
+        bytes32 contributionRef,
+        uint256 amount,
+        uint8 kind,
+        GeoLocation calldata location
+    ) external onlyRecorder;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| contributor | `address` | Contributor address. |
+| contributionRef | `bytes32` | Reference hash (e.g. couponId). |
+| amount | `uint256` | Contribution ALZE amount. |
+| kind | `uint8` | Contribution kind constant. |
+| location | `GeoLocation` | Captured ICE location. |
+
+<a id="correctcouponsupport-address-bytes32-uint256-uint8-geolocation"></a>
+
+### correctCouponSupport
+
+Reverses an IRC coupon signal in the current period using original allocation location. Restricted to RECORDER_ROLE.
+
+```solidity
+function correctCouponSupport(
+        address target,
+        bytes32 couponId,
+        uint256 /* amount */,
+        uint8 targetKind,
+        GeoLocation calldata location
+    ) external onlyRecorder;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| target | `address` | Original target/owner address. |
+| couponId | `bytes32` | Coupon identifier. |
+| _ | `uint256` | Original supported ALZE amount. |
+| targetKind | `uint8` | Original target kind. |
+| location | `GeoLocation` | Original captured IRC location. |
+
+<a id="correctcontribution-address-bytes32-uint256-uint8-geolocation"></a>
+
+### correctContribution
+
+Reverses an ICE coupon contribution signal in the current period using original allocation location. Restricted to RECORDER_ROLE.
+
+```solidity
+function correctContribution(
+        address contributor,
+        bytes32 contributionRef,
+        uint256 /* amount */,
+        uint8 /* kind */,
+        GeoLocation calldata location
+    ) external onlyRecorder;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| contributor | `address` | Original contributor address. |
+| contributionRef | `bytes32` | Original reference hash. |
+| _ | `uint256` | Original contribution ALZE amount. |
+| _ | `uint8` | Original contribution kind. |
+| location | `GeoLocation` | Original captured ICE location. |
+
+<a id="snapshot"></a>
+
+### snapshot
+
+Closes the current resilience period in O(1), sealing aggregates and formula version.
+
+```solidity
+function snapshot() external returns (uint256 snapshotId);
+```
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| snapshotId | `uint256` | Newly created immutable snapshot identifier. |
+
+<a id="setircpillarweights-uint16-6"></a>
+
+### setIrcPillarWeights
+
+Updates IRC 6-pillar weights (sum must equal 10,000 BPS) and bumps formulaVersion.
+
+```solidity
+function setIrcPillarWeights(uint16[6] calldata weights) external onlyRole(DEFAULT_ADMIN_ROLE);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| weights | `uint16[6]` | New 6-pillar weights in BPS. |
+
+<a id="seticepillarweights-uint16-4"></a>
+
+### setIcePillarWeights
+
+Updates ICE 4-pillar weights (sum must equal 10,000 BPS) and bumps formulaVersion.
+
+```solidity
+function setIcePillarWeights(uint16[4] calldata weights) external onlyRole(DEFAULT_ADMIN_ROLE);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| weights | `uint16[4]` | New 4-pillar weights in BPS. |
+
+<a id="setgenerosityparams-uint256-uint16-uint16"></a>
+
+### setGenerosityParams
+
+Configures convex generosity bonus parameters.
+
+```solidity
+function setGenerosityParams(
+        uint256 factorK,
+        uint16 bonusCapBps,
+        uint16 maxBeneficiaryShareBps_
+    ) external onlyRole(DEFAULT_ADMIN_ROLE);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| factorK | `uint256` | Scaling factor K in BPS. |
+| bonusCapBps | `uint16` | Maximum generosity bonus cap in BPS. |
+| maxBeneficiaryShareBps_ | `uint16` | Maximum single-beneficiary share of engaged capital in BPS. |
+
+<a id="setfinancialcaps-uint256-uint256-uint256"></a>
+
+### setFinancialCaps
+
+Configures financial contribution caps for ICE and IRC coupon signal calculation.
+
+```solidity
+function setFinancialCaps(
+        uint256 iceEventCap,
+        uint256 icePeriodCap,
+        uint256 ircCouponCap
+    ) external onlyRole(DEFAULT_ADMIN_ROLE);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| iceEventCap | `uint256` | Maximum ICE financial delta per contribution event. |
+| icePeriodCap | `uint256` | Maximum cumulative ICE financial delta per period. |
+| ircCouponCap | `uint256` | Maximum IRC support delta per coupon event. |
+
+<a id="getircscore-address"></a>
+
+### getIrcScore
+
+Returns the IRC score for `account` in basis points.
+
+```solidity
+function getIrcScore(address account) public view returns (uint256);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| account | `address` | Member address. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint256` | Score in BPS (0..10,000). |
+
+<a id="geticescore-address"></a>
+
+### getIceScore
+
+Returns the ICE score for `account` in basis points.
+
+```solidity
+function getIceScore(address account) public view returns (uint256);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| account | `address` | Member address. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint256` | Score in BPS (0..10,000). |
+
+<a id="getscore-address"></a>
+
+### getScore
+
+Compatibility alias returning the IRC score for `account`.
+
+```solidity
+function getScore(address account) external view returns (uint256);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| account | `address` | Member address. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint256` | IRC score in BPS. |
+
+<a id="getmultiplier-address"></a>
+
+### getMultiplier
+
+Returns the effective staking reward multiplier in BPS (base 10,000 + IRC/generosity adjustments).
+
+```solidity
+function getMultiplier(address account) external view returns (uint256);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| account | `address` | Member address. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint256` | Multiplier in BPS. |
+
+<a id="getgenerositybonusbps-address"></a>
+
+### getGenerosityBonusBps
+
+Returns the convex generosity bonus in BPS earned by `patron`.
+
+```solidity
+function getGenerosityBonusBps(address patron) public view returns (uint256);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| patron | `address` | Patron address. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint256` | Bonus in BPS. |
+
+<a id="getglobalircpillars"></a>
+
+### getGlobalIrcPillars
+
+Returns the current global IRC 6-pillar aggregates.
+
+```solidity
+function getGlobalIrcPillars() external view returns (uint256[6] memory);
+```
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint256[6]` | Array of 6 IRC pillar accumulator values. |
+
+<a id="getglobalicepillars"></a>
+
+### getGlobalIcePillars
+
+Returns the current global ICE 4-pillar aggregates.
+
+```solidity
+function getGlobalIcePillars() external view returns (uint256[4] memory);
+```
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint256[4]` | Array of 4 ICE pillar accumulator values. |
+
+<a id="getircgeopillars-uint256-bytes2-bytes3"></a>
+
+### getIrcGeoPillars
+
+Returns the IRC 6-pillar values for a territory in a closed snapshot.
+
+```solidity
+function getIrcGeoPillars(
+        uint256 snapshotId,
+        bytes2 countryCode,
+        bytes3 subdivisionCode
+    ) external view returns (uint256[6] memory);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| snapshotId | `uint256` | Snapshot identifier. |
+| countryCode | `bytes2` | ISO 3166-1 alpha-2 country code. |
+| subdivisionCode | `bytes3` | ISO 3166-2 local subdivision code. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint256[6]` | Array of 6 IRC pillar values. |
+
+<a id="geticegeopillars-uint256-bytes2-bytes3"></a>
+
+### getIceGeoPillars
+
+Returns the ICE 4-pillar values for a territory in a closed snapshot.
+
+```solidity
+function getIceGeoPillars(
+        uint256 snapshotId,
+        bytes2 countryCode,
+        bytes3 subdivisionCode
+    ) external view returns (uint256[4] memory);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| snapshotId | `uint256` | Snapshot identifier. |
+| countryCode | `bytes2` | ISO 3166-1 alpha-2 country code. |
+| subdivisionCode | `bytes3` | ISO 3166-2 local subdivision code. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint256[4]` | Array of 4 ICE pillar values. |
+
+<a id="getircgeoscore-uint256-bytes2-bytes3"></a>
+
+### getIrcGeoScore
+
+Returns the IRC territorial score for a closed snapshot using the snapshot's formula weights.
+
+```solidity
+function getIrcGeoScore(
+        uint256 snapshotId,
+        bytes2 countryCode,
+        bytes3 subdivisionCode
+    ) external view returns (uint256);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| snapshotId | `uint256` | Snapshot identifier. |
+| countryCode | `bytes2` | ISO 3166-1 alpha-2 country code. |
+| subdivisionCode | `bytes3` | ISO 3166-2 local subdivision code. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint256` | Territorial IRC score in BPS. |
+
+<a id="geticegeoscore-uint256-bytes2-bytes3"></a>
+
+### getIceGeoScore
+
+Returns the ICE territorial score for a closed snapshot using the snapshot's formula weights.
+
+```solidity
+function getIceGeoScore(
+        uint256 snapshotId,
+        bytes2 countryCode,
+        bytes3 subdivisionCode
+    ) external view returns (uint256);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| snapshotId | `uint256` | Snapshot identifier. |
+| countryCode | `bytes2` | ISO 3166-1 alpha-2 country code. |
+| subdivisionCode | `bytes3` | ISO 3166-2 local subdivision code. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint256` | Territorial ICE score in BPS. |
+
+<a id="getirccountryscore-uint256-bytes2"></a>
+
+### getIrcCountryScore
+
+Returns the national IRC score for a country in a closed snapshot.
+
+```solidity
+function getIrcCountryScore(uint256 snapshotId, bytes2 countryCode) external view returns (uint256);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| snapshotId | `uint256` | Snapshot identifier. |
+| countryCode | `bytes2` | ISO 3166-1 alpha-2 country code. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint256` | National IRC score in BPS. |
+
+<a id="geticecountryscore-uint256-bytes2"></a>
+
+### getIceCountryScore
+
+Returns the national ICE score for a country in a closed snapshot.
+
+```solidity
+function getIceCountryScore(uint256 snapshotId, bytes2 countryCode) external view returns (uint256);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| snapshotId | `uint256` | Snapshot identifier. |
+| countryCode | `bytes2` | ISO 3166-1 alpha-2 country code. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint256` | National ICE score in BPS. |
+
+<a id="getcurrentperiodid"></a>
+
+### getCurrentPeriodId
+
+Returns the current active period identifier (next snapshotId to be sealed).
+
+```solidity
+function getCurrentPeriodId() external view returns (uint256);
+```
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint256` | Current period identifier. |
+
+<a id="getsnapshotmeta-uint256"></a>
+
+### getSnapshotMeta
+
+Returns sealed metadata for a closed snapshot.
+
+```solidity
+function getSnapshotMeta(
+        uint256 snapshotId
+    )
+        external
+        view
+        returns (
+            uint64 timestamp,
+            uint32 formulaVersion_,
+            uint256 totalRegistered,
+            uint256 totalCounted,
+            uint256 totalActivities,
+            uint256 totalRealizations
+        );
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| snapshotId | `uint256` | Snapshot identifier. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| timestamp | `uint64` | Snapshot creation timestamp. |
+| formulaVersion_ | `uint32` | Formula version active at snapshot creation. |
+| totalRegistered | `uint256` | Total registered members at snapshot creation. |
+| totalCounted | `uint256` | Total counted (active-with-activity) members at snapshot creation. |
+| totalActivities | `uint256` | Total activities recorded in the period. |
+| totalRealizations | `uint256` | Total realizations recorded in the period. |
+
+<a id="getgeostocks-bytes2-bytes3"></a>
+
+### getGeoStocks
+
+Returns current registered and counted member stocks for a subdivision.
+
+```solidity
+function getGeoStocks(
+        bytes2 countryCode,
+        bytes3 subdivisionCode
+    ) external view returns (uint256 registered, uint256 counted);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| countryCode | `bytes2` | ISO 3166-1 alpha-2 country code. |
+| subdivisionCode | `bytes3` | ISO 3166-2 local subdivision code. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| registered | `uint256` | Registered members in territory. |
+| counted | `uint256` | Members with >= 1 activity in territory. |
+
+<a id="getcountrystocks-bytes2"></a>
+
+### getCountryStocks
+
+Returns current registered and counted member stocks for a country.
+
+```solidity
+function getCountryStocks(bytes2 countryCode) external view returns (uint256 registered, uint256 counted);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| countryCode | `bytes2` | ISO 3166-1 alpha-2 country code. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| registered | `uint256` | Registered members in country. |
+| counted | `uint256` | Members with >= 1 activity in country. |
+
+<a id="iscountedmember-address"></a>
+
+### isCountedMember
+
+Returns whether `member` has completed at least one validated activity and entered diversity counters.
+
+```solidity
+function isCountedMember(address member) external view returns (bool);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| member | `address` | Member address. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `bool` | True if counted in diversity counters. |
+
+<a id="getnetdonationsof-address"></a>
+
+### getNetDonationsOf
+
+Returns net cumulative donations (given minus received, floored at 0) for `patron`.
+
+```solidity
+function getNetDonationsOf(address patron) external view returns (uint256);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| patron | `address` | Patron address. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint256` | Net donated ALZE amount. |
+
+<a id="_recordgenerositydonation-address-address-uint256"></a>
+
+### _recordGenerosityDonation
+
+Updates O(1) generosity accounting, reciprocal neutralization, and top-beneficiary tracking.
+
+```solidity
+function _recordGenerosityDonation(address patron, address beneficiary, uint256 donatedAmount) private;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| patron | `address` | Supporting patron address. |
+| beneficiary | `address` | Supported beneficiary address. |
+| donatedAmount | `uint256` | Donated portion in ALZE. |
+
+<a id="_geokey-bytes2-bytes3"></a>
+
+### _geoKey
+
+Computes canonical subdivision key.
+
+```solidity
+function _geoKey(bytes2 countryCode, bytes3 subdivisionCode) private pure returns (bytes32);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| countryCode | `bytes2` | ISO 3166-1 alpha-2 country code. |
+| subdivisionCode | `bytes3` | ISO 3166-2 local subdivision code. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `bytes32` | Canonical bytes32 key. |
+
+<a id="_countrykey-bytes2"></a>
+
+### _countryKey
+
+Computes canonical country key.
+
+```solidity
+function _countryKey(bytes2 countryCode) private pure returns (bytes32);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| countryCode | `bytes2` | ISO 3166-1 alpha-2 country code. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `bytes32` | Canonical bytes32 key. |
+
+<a id="_incrementmemberircpillar-address-uint256-uint256"></a>
+
+### _incrementMemberIrcPillar
+
+Increments a member's IRC pillar (capped at 10,000) and global IRC accumulator.
+
+```solidity
+function _incrementMemberIrcPillar(address member, uint256 pillar, uint256 delta) private;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| member | `address` | Member address. |
+| pillar | `uint256` | Pillar index (0..5). |
+| delta | `uint256` | Points to add. |
+
+<a id="_decrementmemberircpillar-address-uint256-uint256"></a>
+
+### _decrementMemberIrcPillar
+
+Decrements a member's IRC pillar and global IRC accumulator with zero saturation.
+
+```solidity
+function _decrementMemberIrcPillar(address member, uint256 pillar, uint256 delta) private;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| member | `address` | Member address. |
+| pillar | `uint256` | Pillar index (0..5). |
+| delta | `uint256` | Points to subtract. |
+
+<a id="_incrementmembericepillar-address-uint256-uint256"></a>
+
+### _incrementMemberIcePillar
+
+Increments a member's ICE pillar (capped at 10,000) and global ICE accumulator.
+
+```solidity
+function _incrementMemberIcePillar(address member, uint256 pillar, uint256 delta) private;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| member | `address` | Member address. |
+| pillar | `uint256` | Pillar index (0..3). |
+| delta | `uint256` | Points to add. |
+
+<a id="_decrementmembericepillar-address-uint256-uint256"></a>
+
+### _decrementMemberIcePillar
+
+Decrements a member's ICE pillar and global ICE accumulator with zero saturation.
+
+```solidity
+function _decrementMemberIcePillar(address member, uint256 pillar, uint256 delta) private;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| member | `address` | Member address. |
+| pillar | `uint256` | Pillar index (0..3). |
+| delta | `uint256` | Points to subtract. |
+
+<a id="_addircperiodsignal-uint256-bytes32-bytes32-uint256-uint256"></a>
+
+### _addIrcPeriodSignal
+
+Adds an IRC signal directly to period territorial and national accumulators in O(1).
+
+```solidity
+function _addIrcPeriodSignal(
+        uint256 periodId,
+        bytes32 geoKey,
+        bytes32 countryKey,
+        uint256 pillar,
+        uint256 delta
+    ) private;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| periodId | `uint256` | Active period ID. |
+| geoKey | `bytes32` | Canonical subdivision key. |
+| countryKey | `bytes32` | Canonical country key. |
+| pillar | `uint256` | Pillar index (0..5). |
+| delta | `uint256` | Points to add. |
+
+<a id="_subircperiodsignal-uint256-bytes32-bytes32-uint256-uint256"></a>
+
+### _subIrcPeriodSignal
+
+Subtracts an IRC signal from period territorial and national accumulators with zero saturation.
+
+```solidity
+function _subIrcPeriodSignal(
+        uint256 periodId,
+        bytes32 geoKey,
+        bytes32 countryKey,
+        uint256 pillar,
+        uint256 delta
+    ) private;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| periodId | `uint256` | Active period ID. |
+| geoKey | `bytes32` | Canonical subdivision key. |
+| countryKey | `bytes32` | Canonical country key. |
+| pillar | `uint256` | Pillar index (0..5). |
+| delta | `uint256` | Points to subtract. |
+
+<a id="_addiceperiodsignal-uint256-bytes32-bytes32-uint256-uint256"></a>
+
+### _addIcePeriodSignal
+
+Adds an ICE signal directly to period territorial and national accumulators in O(1).
+
+```solidity
+function _addIcePeriodSignal(
+        uint256 periodId,
+        bytes32 geoKey,
+        bytes32 countryKey,
+        uint256 pillar,
+        uint256 delta
+    ) private;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| periodId | `uint256` | Active period ID. |
+| geoKey | `bytes32` | Canonical subdivision key. |
+| countryKey | `bytes32` | Canonical country key. |
+| pillar | `uint256` | Pillar index (0..3). |
+| delta | `uint256` | Points to add. |
+
+<a id="_subiceperiodsignal-uint256-bytes32-bytes32-uint256-uint256"></a>
+
+### _subIcePeriodSignal
+
+Subtracts an ICE signal from period territorial and national accumulators with zero saturation.
+
+```solidity
+function _subIcePeriodSignal(
+        uint256 periodId,
+        bytes32 geoKey,
+        bytes32 countryKey,
+        uint256 pillar,
+        uint256 delta
+    ) private;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| periodId | `uint256` | Active period ID. |
+| geoKey | `bytes32` | Canonical subdivision key. |
+| countryKey | `bytes32` | Canonical country key. |
+| pillar | `uint256` | Pillar index (0..3). |
+| delta | `uint256` | Points to subtract. |
+
+<a id="_computecappeddelta-uint256-uint256"></a>
+
+### _computeCappedDelta
+
+Computes a non-linear capped signal delta from an ALZE token amount.
+
+<i>
+
+Uses diminishing concave scaling: base 50 + linear up to `cap` at 100 ALZE, strictly bounded by `cap`.
+
+</i>
+
+```solidity
+function _computeCappedDelta(uint256 amount, uint256 cap) private pure returns (uint256);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| amount | `uint256` | ALZE amount in wei. |
+| cap | `uint256` | Maximum allowed delta. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint256` | Bounded signal delta. |
+
+<a id="_computeweightedircscore-uint256-6-uint16-6"></a>
+
+### _computeWeightedIrcScore
+
+Computes weighted IRC score from 6 pillars and weights in BPS.
+
+```solidity
+function _computeWeightedIrcScore(
+        uint256[6] memory pillars,
+        uint16[6] memory weights
+    ) private pure returns (uint256);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| pillars | `uint256[6]` | 6-element pillar array. |
+| weights | `uint16[6]` | 6-element weight array summing to 10,000. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint256` | Weighted score in BPS (0..10,000). |
+
+<a id="_computeweightedicescore-uint256-4-uint16-4"></a>
+
+### _computeWeightedIceScore
+
+Computes weighted ICE score from 4 pillars and weights in BPS.
+
+```solidity
+function _computeWeightedIceScore(
+        uint256[4] memory pillars,
+        uint16[4] memory weights
+    ) private pure returns (uint256);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| pillars | `uint256[4]` | 4-element pillar array. |
+| weights | `uint16[4]` | 4-element weight array summing to 10,000. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint256` | Weighted score in BPS (0..10,000). |
+
+## Structs
+
+### MemberResilienceState
+
+<i>
+
+Per-member resilience and contribution tracking state.
+
+</i>
+
+```solidity
+struct MemberResilienceState {
+        bool registered;
+        bool active;
+        bool counted;
+        MemberType memberType;
+        uint64 registeredAt;
+        uint256[6] ircPillars;
+        uint256[4] icePillars;
+    }
+```
+
+**Properties**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| registered | `bool` |  |
+| active | `bool` |  |
+| counted | `bool` |  |
+| memberType | `MemberType` |  |
+| registeredAt | `uint64` |  |
+| ircPillars | `uint256[6]` |  |
+| icePillars | `uint256[4]` |  |
+
+### SnapshotData
+
+<i>
+
+Sealed snapshot record preserving aggregates, stocks, weights, and formula version.
+
+</i>
+
+```solidity
+struct SnapshotData {
+        bool exists;
+        uint64 timestamp;
+        uint32 formulaVersion;
+        uint256 totalRegistered;
+        uint256 totalCounted;
+        uint256 totalActivities;
+        uint256 totalRealizations;
+        uint16[6] ircWeights;
+        uint16[4] iceWeights;
+        uint256[6] globalIrcPillars;
+        uint256[4] globalIcePillars;
+    }
+```
+
+**Properties**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| exists | `bool` |  |
+| timestamp | `uint64` |  |
+| formulaVersion | `uint32` |  |
+| totalRegistered | `uint256` |  |
+| totalCounted | `uint256` |  |
+| totalActivities | `uint256` |  |
+| totalRealizations | `uint256` |  |
+| ircWeights | `uint16[6]` |  |
+| iceWeights | `uint16[4]` |  |
+| globalIrcPillars | `uint256[6]` |  |
+| globalIcePillars | `uint256[4]` |  |
+
+### DeltaRecord
+
+<i>
+
+Stored delta from a coupon support or contribution event for exact non-destructive reversal.
+
+</i>
+
+```solidity
+struct DeltaRecord {
+        bool recorded;
+        bool corrected;
+        uint256 primaryDelta;
+        uint256 secondaryDelta;
+    }
+```
+
+**Properties**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| recorded | `bool` |  |
+| corrected | `bool` |  |
+| primaryDelta | `uint256` |  |
+| secondaryDelta | `uint256` |  |
+

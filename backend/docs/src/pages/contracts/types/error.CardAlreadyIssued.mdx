@@ -1,0 +1,19 @@
+---
+title: "CardAlreadyIssued"
+description: "Thrown when attempting to issue a second MembershipCard to an address that already holds one."
+---
+
+# CardAlreadyIssued
+
+Thrown when attempting to issue a second MembershipCard to an address that already holds one.
+
+```solidity
+error CardAlreadyIssued(address holder);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| holder | `address` | Member address that already owns a card. |
+

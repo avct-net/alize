@@ -1,0 +1,26 @@
+{
+  "id": "card-4",
+  "address": "0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc",
+  "cardId": "4",
+  "memberType": 11,
+  "name": "Réseau Art Contemporain Occitanie",
+  "sigle": "RACO",
+  "countryCode": "FR",
+  "departmentCode": "30",
+  "departmentName": "Gard",
+  "regionName": "Occitanie",
+  "postalCode": "30700",
+  "communeName": "Uzès",
+  "coordinates": [
+    4.4197,
+    44.0125
+  ],
+  "images": [
+    "/venues/raco-1.svg",
+    "/venues/raco-2.svg",
+    "/venues/raco-3.svg"
+  ],
+  "description": "Réseau fédérant les centres d'art, espaces indépendants et collectifs du territoire.",
+  "isBoostable": true,
+  "createdAt": "2026-12-01T10:10:00.000Z"
+}

@@ -1,0 +1,91 @@
+---
+title: "IImpactCertificate"
+description: "Interface for Soulbound ERC-721 Impact Certificates linking treasury funding to resilience snapshots."
+---
+
+# IImpactCertificate
+
+**Title:** IImpactCertificate
+
+**Author:** Alize Chain
+
+Interface for Soulbound ERC-721 Impact Certificates linking treasury funding to resilience snapshots.
+
+## Functions
+
+<a id="mintcertificate-address-uint256-uint256-string"></a>
+
+### mintCertificate
+
+Mints a Soulbound ImpactCertificate tied to a verified contribution and closed snapshot.
+
+```solidity
+function mintCertificate(
+        address funder,
+        uint256 contributionAmount,
+        uint256 snapshotId,
+        string calldata uri
+    ) external returns (uint256 certificateId);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| funder | `address` | Funder address recorded in AlizeTreasury. |
+| contributionAmount | `uint256` | Declared contribution amount matching Treasury records. |
+| snapshotId | `uint256` | Sealed snapshot identifier in ResilienceIndex. |
+| uri | `string` | Metadata URI describing the attestation. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| certificateId | `uint256` | Newly minted certificate token ID. |
+
+<a id="getcertificate-uint256"></a>
+
+### getCertificate
+
+Returns certificate details for `certificateId`.
+
+```solidity
+function getCertificate(uint256 certificateId) external view returns (CertificateData memory);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| certificateId | `uint256` | Certificate token ID. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `CertificateData` | CertificateData struct. |
+
+## Events
+
+### ImpactCertificateMinted
+
+Emitted when an ImpactCertificate SBT is minted to a treasury funder.
+
+```solidity
+event ImpactCertificateMinted(
+        uint256 indexed certificateId,
+        address indexed funder,
+        uint256 contributionAmount,
+        uint256 indexed snapshotId
+    );
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| certificateId | `uint256` | Newly minted certificate token ID. |
+| funder | `address` | Funder address receiving the certificate. |
+| contributionAmount | `uint256` | Verified ALZE contribution amount. |
+| snapshotId | `uint256` | Sealed ResilienceIndex snapshot identifier. |
+

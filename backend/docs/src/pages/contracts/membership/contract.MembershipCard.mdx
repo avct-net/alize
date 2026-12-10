@@ -1,0 +1,335 @@
+---
+title: "MembershipCard"
+description: "Soulbound ERC-721 membership card NFT bound to a registered member in MembershipRegistry."
+---
+
+# MembershipCard
+
+**Inherits:** ERC721, ERC721URIStorage, AccessControl, [IMembershipCard](/contracts/interfaces/interface.IMembershipCard)
+
+**Title:** MembershipCard
+
+**Author:** Alize Chain
+
+Soulbound ERC-721 membership card NFT bound to a registered member in MembershipRegistry.
+
+<i>
+
+Transfers between non-zero addresses revert unconditionally with `SoulboundTokenNonTransferable()`.
+     Only `ISSUER_ROLE` may mint and only `MODERATOR_ROLE` may burn.
+
+</i>
+
+## State Variables
+
+### registry
+
+Linked MembershipRegistry contract queried for live active-member status.
+
+```solidity
+IMembershipRegistry public registry;
+```
+
+### _nextTokenId
+
+<i>
+
+Incremental token identifier starting at 1 (0 denotes no card).
+
+</i>
+
+```solidity
+uint256 private _nextTokenId = 1;
+```
+
+### _cardOf
+
+<i>
+
+Mapping from holder address to their single card token ID.
+
+</i>
+
+```solidity
+mapping(address holder => uint256 tokenId) private _cardOf;
+```
+
+### _cardTypes
+
+<i>
+
+Stored MemberType per minted card ID.
+
+</i>
+
+```solidity
+mapping(uint256 tokenId => MemberType memberType) private _cardTypes;
+```
+
+### _cardStatuses
+
+<i>
+
+Stored honorary MemberStatus per minted card ID.
+
+</i>
+
+```solidity
+mapping(uint256 tokenId => MemberStatus memberStatus) private _cardStatuses;
+```
+
+## Functions
+
+<a id="constructor-address"></a>
+
+### constructor
+
+Initializes the Soulbound MembershipCard contract with the interim admin multisig.
+
+```solidity
+constructor(address admin) ERC721("Alize Membership Card", "ALZECARD");
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| admin | `address` | Address granted `DEFAULT_ADMIN_ROLE` and `MODERATOR_ROLE`. |
+
+<a id="mintcard-address-membertype-memberstatus-string"></a>
+
+### mintCard
+
+Mints a new Soulbound membership card. Restricted to ISSUER_ROLE.
+
+```solidity
+function mintCard(
+        address to,
+        MemberType mType,
+        MemberStatus mStatus,
+        string calldata uri
+    ) external onlyRole(ISSUER_ROLE) returns (uint256 tokenId);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| to | `address` | Member receiving the card. |
+| mType | `MemberType` | MemberType assigned at registration. |
+| mStatus | `MemberStatus` | Initial MemberStatus (NONE). |
+| uri | `string` | Metadata URI for the card. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| tokenId | `uint256` | Newly minted token identifier. |
+
+<a id="burncard-uint256"></a>
+
+### burnCard
+
+Burns a membership card. Restricted to MODERATOR_ROLE.
+
+```solidity
+function burnCard(uint256 tokenId) external onlyRole(MODERATOR_ROLE);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| tokenId | `uint256` | Card token identifier to burn. |
+
+<a id="setregistry-address"></a>
+
+### setRegistry
+
+Sets the MembershipRegistry contract used for live active-status validation.
+
+```solidity
+function setRegistry(address registry_) external onlyRole(DEFAULT_ADMIN_ROLE);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| registry_ | `address` | MembershipRegistry address. |
+
+<a id="synccardstatus-uint256-memberstatus"></a>
+
+### syncCardStatus
+
+Synchronizes the honorary status stored on a card when updated by moderation.
+
+```solidity
+function syncCardStatus(uint256 tokenId, MemberStatus mStatus) external onlyRole(ISSUER_ROLE);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| tokenId | `uint256` | Card token ID. |
+| mStatus | `MemberStatus` | Updated honorary MemberStatus. |
+
+<a id="isvalid-uint256"></a>
+
+### isValid
+
+Returns true if `cardId` exists and its holder is currently active in MembershipRegistry.
+
+```solidity
+function isValid(uint256 cardId) external view returns (bool);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| cardId | `uint256` | Card token identifier. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `bool` | True if valid and active. |
+
+<a id="cardof-address"></a>
+
+### cardOf
+
+Returns the card tokenId held by `holder` (0 if none).
+
+```solidity
+function cardOf(address holder) external view returns (uint256);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| holder | `address` | Member address. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint256` | Card token identifier. |
+
+<a id="cardtypeof-uint256"></a>
+
+### cardTypeOf
+
+Returns the MemberType stored on `cardId`.
+
+```solidity
+function cardTypeOf(uint256 cardId) external view returns (MemberType);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| cardId | `uint256` | Card token identifier. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `MemberType` | MemberType of the card. |
+
+<a id="cardstatusof-uint256"></a>
+
+### cardStatusOf
+
+Returns the MemberStatus stored on `cardId`.
+
+```solidity
+function cardStatusOf(uint256 cardId) external view returns (MemberStatus);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| cardId | `uint256` | Card token identifier. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `MemberStatus` | MemberStatus of the card. |
+
+<a id="tokenuri-uint256"></a>
+
+### tokenURI
+
+Returns the token metadata URI for `tokenId`.
+
+```solidity
+function tokenURI(uint256 tokenId) public view override(ERC721, ERC721URIStorage) returns (string memory);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| tokenId | `uint256` | Card token identifier. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `string` | Metadata URI string. |
+
+<a id="supportsinterface-bytes4"></a>
+
+### supportsInterface
+
+Returns true if `interfaceId` is supported by ERC721, ERC721URIStorage, or AccessControl.
+
+```solidity
+function supportsInterface(
+        bytes4 interfaceId
+    ) public view override(ERC721, ERC721URIStorage, AccessControl) returns (bool);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| interfaceId | `bytes4` | ERC-165 interface identifier. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `bool` | True if supported. |
+
+<a id="_update-address-uint256-address"></a>
+
+### _update
+
+Enforces Soulbound non-transferability: allows mint and burn only, reverts any user transfer.
+
+```solidity
+function _update(address to, uint256 tokenId, address auth) internal override returns (address);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| to | `address` | Destination address (address(0) on burn). |
+| tokenId | `uint256` | Card token identifier. |
+| auth | `address` | Authorized operator address. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `address` | Previous owner address. |
+

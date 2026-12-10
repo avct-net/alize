@@ -1,0 +1,20 @@
+---
+title: "InvalidFiatAmount"
+description: "Thrown when the attested fiat amount does not match the expected registration fee."
+---
+
+# InvalidFiatAmount
+
+Thrown when the attested fiat amount does not match the expected registration fee.
+
+```solidity
+error InvalidFiatAmount(uint256 provided, uint256 expected);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| provided | `uint256` | Fiat amount in the attestation. |
+| expected | `uint256` | Expected registration fee in EUR. |
+

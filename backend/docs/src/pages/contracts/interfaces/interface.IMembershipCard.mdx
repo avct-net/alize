@@ -1,0 +1,212 @@
+---
+title: "IMembershipCard"
+description: "Interface for Soulbound ERC-721 membership cards."
+---
+
+# IMembershipCard
+
+**Title:** IMembershipCard
+
+**Author:** Alize Chain
+
+Interface for Soulbound ERC-721 membership cards.
+
+## Functions
+
+<a id="mintcard-address-membertype-memberstatus-string"></a>
+
+### mintCard
+
+Mints a new Soulbound membership card. Restricted to ISSUER_ROLE.
+
+```solidity
+function mintCard(
+        address to,
+        MemberType mType,
+        MemberStatus mStatus,
+        string calldata uri
+    ) external returns (uint256 tokenId);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| to | `address` | Member receiving the card. |
+| mType | `MemberType` | MemberType assigned at registration. |
+| mStatus | `MemberStatus` | Initial MemberStatus (NONE). |
+| uri | `string` | Metadata URI for the card. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| tokenId | `uint256` | Newly minted token identifier. |
+
+<a id="burncard-uint256"></a>
+
+### burnCard
+
+Burns a membership card. Restricted to MODERATOR_ROLE.
+
+```solidity
+function burnCard(uint256 tokenId) external;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| tokenId | `uint256` | Card token identifier to burn. |
+
+<a id="setregistry-address"></a>
+
+### setRegistry
+
+Sets the MembershipRegistry contract used for live active-status validation.
+
+```solidity
+function setRegistry(address registry) external;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| registry | `address` | MembershipRegistry address. |
+
+<a id="isvalid-uint256"></a>
+
+### isValid
+
+Returns true if `cardId` exists and its holder is currently active in MembershipRegistry.
+
+```solidity
+function isValid(uint256 cardId) external view returns (bool);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| cardId | `uint256` | Card token identifier. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `bool` | True if valid and active. |
+
+<a id="cardof-address"></a>
+
+### cardOf
+
+Returns the card tokenId held by `holder` (0 if none).
+
+```solidity
+function cardOf(address holder) external view returns (uint256);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| holder | `address` | Member address. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint256` | Card token identifier. |
+
+<a id="cardtypeof-uint256"></a>
+
+### cardTypeOf
+
+Returns the MemberType stored on `cardId`.
+
+```solidity
+function cardTypeOf(uint256 cardId) external view returns (MemberType);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| cardId | `uint256` | Card token identifier. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `MemberType` | MemberType of the card. |
+
+<a id="cardstatusof-uint256"></a>
+
+### cardStatusOf
+
+Returns the MemberStatus stored on `cardId`.
+
+```solidity
+function cardStatusOf(uint256 cardId) external view returns (MemberStatus);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| cardId | `uint256` | Card token identifier. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `MemberStatus` | MemberStatus of the card. |
+
+## Events
+
+### CardMinted
+
+Emitted when a Soulbound membership card is minted to a new member.
+
+```solidity
+event CardMinted(address indexed to, uint256 indexed tokenId, MemberType memberType);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| to | `address` | Member address receiving the card. |
+| tokenId | `uint256` | Minted card identifier. |
+| memberType | `MemberType` | Member type recorded on the card. |
+
+### CardBurned
+
+Emitted when a Soulbound membership card is burned by moderation/governance.
+
+```solidity
+event CardBurned(uint256 indexed tokenId, address indexed holder);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| tokenId | `uint256` | Burned card identifier. |
+| holder | `address` | Former holder address. |
+
+### RegistryUpdated
+
+Emitted when the linked MembershipRegistry address is updated.
+
+```solidity
+event RegistryUpdated(address indexed registry);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| registry | `address` | Address of the MembershipRegistry contract. |
+

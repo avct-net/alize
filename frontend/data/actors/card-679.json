@@ -1,0 +1,24 @@
+{
+  "id": "card-679",
+  "address": "0xEc2687B325e3DeC1337583f5cee49D4c3bf0Af83",
+  "cardId": "679",
+  "memberType": 9,
+  "name": "CHER75018",
+  "sigle": "CHER75018",
+  "countryCode": "FR",
+  "departmentCode": "75",
+  "departmentName": "Paris",
+  "regionName": "Île-de-France",
+  "postalCode": "75018",
+  "communeName": "Paris",
+  "coordinates": [
+    2.347,
+    48.8589
+  ],
+  "images": [
+    "/api/uploads/profile/profile-1796666148134-ae4db71db900.jpg"
+  ],
+  "description": "",
+  "isBoostable": false,
+  "createdAt": "2026-12-07T17:55:59.266Z"
+}

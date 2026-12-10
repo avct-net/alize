@@ -1,0 +1,25 @@
+{
+  "id": "card-976",
+  "address": "0x9520C7329070107885D7c590c6B590a73e97B143",
+  "cardId": "976",
+  "memberType": 6,
+  "name": "vincent",
+  "sigle": "VIN13",
+  "countryCode": "FR",
+  "departmentCode": "13",
+  "departmentName": "Bouches-du-Rhône",
+  "regionName": "Provence-Alpes-Côte d'Azur",
+  "postalCode": "13001",
+  "communeName": "Marseille",
+  "coordinates": [
+    5.3806,
+    43.2803
+  ],
+  "images": [
+    "/venues/cacn-1.svg"
+  ],
+  "description": "",
+  "isBoostable": false,
+  "isActive": true,
+  "createdAt": "2026-12-10T01:19:40.194Z"
+}

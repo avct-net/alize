@@ -1,0 +1,28 @@
+{
+  "id": "card-2",
+  "address": "0x90F79bf6EB2c4f870365E785982E1f101E93b906",
+  "cardId": "2",
+  "memberType": 7,
+  "name": "Centre d'Art Contemporain de Nîmes",
+  "sigle": "CACN",
+  "countryCode": "FR",
+  "departmentCode": "30",
+  "departmentName": "Gard",
+  "regionName": "Occitanie",
+  "postalCode": "30000",
+  "communeName": "Nîmes",
+  "coordinates": [
+    4.3601,
+    43.8367
+  ],
+  "images": [
+    "/venues/cacn-1.svg",
+    "/venues/cacn-2.svg",
+    "/venues/cacn-3.svg",
+    "/venues/cacn-4.svg",
+    "/venues/cacn-5.svg"
+  ],
+  "description": "Lieu dédié à la création contemporaine, résidences d'artistes et expositions monographiques au cœur du Gard.",
+  "isBoostable": true,
+  "createdAt": "2026-12-01T10:00:00.000Z"
+}

@@ -1,0 +1,20 @@
+---
+title: "StaleOraclePrice"
+description: "Thrown when the external oracle price is older than maxOracleStaleness."
+---
+
+# StaleOraclePrice
+
+Thrown when the external oracle price is older than maxOracleStaleness.
+
+```solidity
+error StaleOraclePrice(uint64 updatedAt, uint64 maxAge);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| updatedAt | `uint64` | Timestamp when the oracle price was last updated. |
+| maxAge | `uint64` | Maximum allowed staleness in seconds. |
+

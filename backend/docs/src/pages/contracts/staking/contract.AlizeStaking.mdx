@@ -1,0 +1,954 @@
+---
+title: "AlizeStaking"
+description: "O(1) rewardPerToken staking contract supporting personal staking, wallet-based `stakeFrom`, delegated cultural support (`soutenir`), membership `collectivelyBoost`, and `couponBoost`."
+---
+
+# AlizeStaking
+
+**Inherits:** AccessControl, ReentrancyGuard, [IAlizeStaking](/contracts/interfaces/interface.IAlizeStaking)
+
+**Title:** AlizeStaking
+
+**Author:** Alize Chain
+
+O(1) rewardPerToken staking contract supporting personal staking, wallet-based `stakeFrom`,
+        delegated cultural support (`soutenir`), membership `collectivelyBoost`, and `couponBoost`.
+
+<i>
+
+Guarantees unconditional principal `unstake`, `claimRewards`, and `reclaimSoutien` regardless of
+     member suspension or territorial deactivation (P0 invariant).
+
+</i>
+
+## Constants
+
+### alzeToken
+
+ALZE token contract.
+
+```solidity
+IERC20 public immutable alzeToken;
+```
+
+### resilienceIndex
+
+ResilienceIndex contract supplying IRC multipliers and recording engagement/donation signals.
+
+```solidity
+IResilience public immutable resilienceIndex;
+```
+
+### membershipRegistry
+
+Immutable MembershipRegistry reference validating eligibility and reading locations.
+
+```solidity
+IMembershipRegistry public immutable membershipRegistry;
+```
+
+## State Variables
+
+### rewardRate
+
+Current reward emission rate in ALZE wei per second.
+
+```solidity
+uint256 public rewardRate;
+```
+
+### periodFinish
+
+Timestamp when the current reward distribution period ends.
+
+```solidity
+uint64 public periodFinish;
+```
+
+### lastUpdateTime
+
+Last timestamp when global `rewardPerTokenStored` was updated.
+
+```solidity
+uint64 public lastUpdateTime;
+```
+
+### rewardPerTokenStored
+
+Global accumulated reward per staked ALZE scaled by 1e18.
+
+```solidity
+uint256 public rewardPerTokenStored;
+```
+
+### totalPrincipalStaked
+
+Total principal currently held across all own stakes and unconverted delegations.
+
+```solidity
+uint256 public totalPrincipalStaked;
+```
+
+### minSoutienAmount
+
+Minimum ALZE deposit required for free delegated support (`soutenir`).
+
+```solidity
+uint256 public minSoutienAmount = 10 ether;
+```
+
+### soutienLockPeriod
+
+Lock period in seconds for delegated support positions before conversion/reclaim.
+
+```solidity
+uint64 public soutienLockPeriod = 90 days;
+```
+
+### _minSoutiensForCompensation
+
+<i>
+
+Minimum active distinct supporters required for Phase 2 temporary vote compensation.
+
+</i>
+
+```solidity
+uint32 private _minSoutiensForCompensation = 3;
+```
+
+### _compensationPeriod
+
+<i>
+
+Duration in seconds from registration during which temporary vote compensation applies (18 months).
+
+</i>
+
+```solidity
+uint64 private _compensationPeriod = 540 days;
+```
+
+### _minStakeForVote
+
+<i>
+
+Phase 2 minimum stake required to vote per MemberType.
+
+</i>
+
+```solidity
+mapping(MemberType => uint256) private _minStakeForVote;
+```
+
+### _ownStaked
+
+<i>
+
+Own withdrawable staked principal per account.
+
+</i>
+
+```solidity
+mapping(address account => uint256) private _ownStaked;
+```
+
+### _delegatedStakeOf
+
+<i>
+
+Total unconverted delegated principal supporting each beneficiary.
+
+</i>
+
+```solidity
+mapping(address beneficiary => uint256) private _delegatedStakeOf;
+```
+
+### _soutienCountOf
+
+<i>
+
+Number of distinct active supporters per beneficiary.
+
+</i>
+
+```solidity
+mapping(address beneficiary => uint256) private _soutienCountOf;
+```
+
+### _incomingDonatedWeight
+
+<i>
+
+Sum of donated shares across active incoming delegations (earning rewards for beneficiary).
+
+</i>
+
+```solidity
+mapping(address beneficiary => uint256) private _incomingDonatedWeight;
+```
+
+### _outgoingRetainedWeight
+
+<i>
+
+Sum of retained shares across active outgoing delegations (earning rewards for patron).
+
+</i>
+
+```solidity
+mapping(address patron => uint256) private _outgoingRetainedWeight;
+```
+
+### _delegations
+
+<i>
+
+Delegated support positions indexed by (patron, beneficiary).
+
+</i>
+
+```solidity
+mapping(address patron => mapping(address beneficiary => DelegationPosition)) private _delegations;
+```
+
+### _userRewardPerTokenPaid
+
+<i>
+
+Last `rewardPerTokenStored` checkpoint settled per account.
+
+</i>
+
+```solidity
+mapping(address account => uint256) private _userRewardPerTokenPaid;
+```
+
+### _rewards
+
+<i>
+
+Unclaimed accrued ALZE rewards per account.
+
+</i>
+
+```solidity
+mapping(address account => uint256) private _rewards;
+```
+
+## Functions
+
+<a id="constructor-address-address-address-address"></a>
+
+### constructor
+
+Initializes AlizeStaking with immutable token, resilience, and registry references.
+
+```solidity
+constructor(
+        address alzeToken_,
+        address resilienceIndex_,
+        address membershipRegistry_,
+        address admin
+    );
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| alzeToken_ | `address` | ALZE token contract address. |
+| resilienceIndex_ | `address` | ResilienceIndex contract address. |
+| membershipRegistry_ | `address` | Immutable MembershipRegistry contract address. |
+| admin | `address` | Interim multisig address receiving `DEFAULT_ADMIN_ROLE`. |
+
+<a id="fundrewardreserve-uint256"></a>
+
+### fundRewardReserve
+
+Funds the staking reward reserve from an external source (e.g. Treasury).
+
+```solidity
+function fundRewardReserve(uint256 amount) external nonReentrant;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| amount | `uint256` | ALZE amount transferred into the reward reserve. |
+
+<a id="configurerewardrate-uint256-uint64"></a>
+
+### configureRewardRate
+
+Configures reward emission rate and duration, bounded by available reward reserve.
+
+```solidity
+function configureRewardRate(
+        uint256 rewardRatePerSecond,
+        uint64 duration
+    ) external onlyRole(DEFAULT_ADMIN_ROLE);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| rewardRatePerSecond | `uint256` | Emission rate in ALZE wei per second. |
+| duration | `uint64` | Distribution duration in seconds. |
+
+<a id="stake-uint256"></a>
+
+### stake
+
+Stakes ALZE from `msg.sender` into their own staking position.
+
+```solidity
+function stake(uint256 amount) external nonReentrant;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| amount | `uint256` | ALZE amount to stake. |
+
+<a id="stakefrom-address-uint256"></a>
+
+### stakeFrom
+
+Stakes ALZE directly from the caller's owned AlizeWallet without routing through the EOA.
+
+```solidity
+function stakeFrom(address payer, uint256 amount) external nonReentrant;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| payer | `address` | AlizeWallet address owned by `msg.sender`. |
+| amount | `uint256` | ALZE amount to stake. |
+
+<a id="unstake-uint256-address"></a>
+
+### unstake
+
+Unstakes own staked principal unconditionally, even if the member is suspended.
+
+```solidity
+function unstake(uint256 amount, address recipient) external nonReentrant;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| amount | `uint256` | ALZE amount to unstake. |
+| recipient | `address` | Receiving address (EOA or AlizeWallet). |
+
+<a id="claimrewards-address"></a>
+
+### claimRewards
+
+Claims accrued ALZE rewards unconditionally.
+
+```solidity
+function claimRewards(address recipient) external nonReentrant;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| recipient | `address` | Receiving address for claimed rewards. |
+
+<a id="soutenir-address-uint256-uint16"></a>
+
+### soutenir
+
+Stakes ALZE in delegated support for an active sponsorable beneficiary.
+
+```solidity
+function soutenir(address beneficiary, uint256 amount, uint16 donationShareBps) external nonReentrant;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| beneficiary | `address` | Target member address. |
+| amount | `uint256` | ALZE amount to delegate (must be >= minSoutienAmount). |
+| donationShareBps | `uint16` | Share (0..10,000 BPS) that converts to beneficiary own stake at lock expiry. |
+
+<a id="collectivelyboost-address-address-uint256-uint16"></a>
+
+### collectivelyBoost
+
+Stakes a membership registration's collectivelyBoost delegation. Restricted to REGISTRY_ROLE.
+
+```solidity
+function collectivelyBoost(
+        address patron,
+        address beneficiary,
+        uint256 amount,
+        uint16 donationShareBps
+    ) external nonReentrant;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| patron | `address` | Newly registered member acting as accounting patron. |
+| beneficiary | `address` | Boostable venue/space/network address. |
+| amount | `uint256` | ALZE boost share amount. |
+| donationShareBps | `uint16` | Share (0..10,000 BPS) converting to beneficiary own stake at maturity. |
+
+<a id="couponboost-address-address-uint256-uint16"></a>
+
+### couponBoost
+
+Stakes a support coupon's delegated boost. Restricted to COUPON_ROLE.
+
+```solidity
+function couponBoost(
+        address patron,
+        address beneficiary,
+        uint256 amount,
+        uint16 donationShareBps
+    ) external nonReentrant;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| patron | `address` | Coupon buyer acting as accounting patron. |
+| beneficiary | `address` | Coupon target or project owner address. |
+| amount | `uint256` | ALZE coupon boost share amount. |
+| donationShareBps | `uint16` | Share (0..10,000 BPS) converting to beneficiary own stake at maturity. |
+
+<a id="finalizedelegation-address-address"></a>
+
+### finalizeDelegation
+
+Converts matured donated shares of a delegation into beneficiary own stake.
+
+```solidity
+function finalizeDelegation(address patron, address beneficiary) external nonReentrant;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| patron | `address` | Patron address. |
+| beneficiary | `address` | Beneficiary address. |
+
+<a id="reclaimsoutien-address-uint256"></a>
+
+### reclaimSoutien
+
+Reclaims retained delegated principal after `soutienLockPeriod` expiry.
+
+```solidity
+function reclaimSoutien(address beneficiary, uint256 amount) external nonReentrant;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| beneficiary | `address` | Supported beneficiary address. |
+| amount | `uint256` | Retained ALZE amount to reclaim. |
+
+<a id="setminsoutienamount-uint256"></a>
+
+### setMinSoutienAmount
+
+Sets minimum ALZE deposit for free delegated support. Restricted to DEFAULT_ADMIN_ROLE.
+
+```solidity
+function setMinSoutienAmount(uint256 amount) external onlyRole(DEFAULT_ADMIN_ROLE);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| amount | `uint256` | Minimum ALZE amount in wei. |
+
+<a id="setsoutienlockperiod-uint64"></a>
+
+### setSoutienLockPeriod
+
+Sets lock duration for delegated support positions. Restricted to DEFAULT_ADMIN_ROLE.
+
+```solidity
+function setSoutienLockPeriod(uint64 duration) external onlyRole(DEFAULT_ADMIN_ROLE);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| duration | `uint64` | Lock period in seconds. |
+
+<a id="setminstakeforvote-membertype-uint256"></a>
+
+### setMinStakeForVote
+
+Configures Phase 2 vote threshold for a specific MemberType. Restricted to DEFAULT_ADMIN_ROLE.
+
+```solidity
+function setMinStakeForVote(MemberType mType, uint256 amount) external onlyRole(DEFAULT_ADMIN_ROLE);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| mType | `MemberType` | Target MemberType. |
+| amount | `uint256` | Minimum ALZE stake required to vote in Phase 2 DAO. |
+
+<a id="setcompensationparams-uint32-uint64"></a>
+
+### setCompensationParams
+
+Configures Phase 2 temporary supporter compensation parameters. Restricted to DEFAULT_ADMIN_ROLE.
+
+```solidity
+function setCompensationParams(uint32 minSoutiens, uint64 period) external onlyRole(DEFAULT_ADMIN_ROLE);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| minSoutiens | `uint32` | Minimum active distinct supporters required for compensation. |
+| period | `uint64` | Compensation window duration in seconds from `registeredAt`. |
+
+<a id="stakedof-address"></a>
+
+### stakedOf
+
+Returns total effective stake supporting `account` (ownStaked + delegatedStake).
+
+```solidity
+function stakedOf(address account) public view returns (uint256);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| account | `address` | Member address. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint256` | Total staked ALZE. |
+
+<a id="ownstakedof-address"></a>
+
+### ownStakedOf
+
+Returns `account`'s own withdrawable staked principal (including matured converted donations).
+
+```solidity
+function ownStakedOf(address account) external view returns (uint256);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| account | `address` | Member address. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint256` | Own staked ALZE. |
+
+<a id="delegatedstakeof-address"></a>
+
+### delegatedStakeOf
+
+Returns total unconverted delegated ALZE currently supporting `account`.
+
+```solidity
+function delegatedStakeOf(address account) external view returns (uint256);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| account | `address` | Member address. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint256` | Delegated ALZE amount. |
+
+<a id="soutiencountof-address"></a>
+
+### soutienCountOf
+
+Returns the number of distinct active supporters for `account`.
+
+```solidity
+function soutienCountOf(address account) external view returns (uint256);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| account | `address` | Member address. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint256` | Distinct active supporter count. |
+
+<a id="getdelegation-address-address"></a>
+
+### getDelegation
+
+Returns the delegation details between `patron` and `beneficiary`.
+
+```solidity
+function getDelegation(address patron, address beneficiary) external view returns (DelegationPosition memory);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| patron | `address` | Patron address. |
+| beneficiary | `address` | Beneficiary address. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `DelegationPosition` | DelegationPosition struct. |
+
+<a id="pendingrewardsof-address"></a>
+
+### pendingRewardsOf
+
+Returns claimable pending rewards for `account`.
+
+```solidity
+function pendingRewardsOf(address account) external view returns (uint256);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| account | `address` | Member address. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint256` | Pending ALZE reward amount. |
+
+<a id="minstakeforvote-membertype"></a>
+
+### minStakeForVote
+
+Returns the configured Phase 2 vote threshold for `mType`.
+
+```solidity
+function minStakeForVote(MemberType mType) external view returns (uint256);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| mType | `MemberType` | MemberType value. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint256` | Minimum ALZE stake required to vote. |
+
+<a id="minsoutiensforcompensation"></a>
+
+### minSoutiensForCompensation
+
+Returns the minimum active supporters required for temporary vote threshold compensation.
+
+```solidity
+function minSoutiensForCompensation() external view returns (uint32);
+```
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint32` | Minimum distinct supporters count. |
+
+<a id="compensationperiod"></a>
+
+### compensationPeriod
+
+Returns the duration from registration during which temporary supporter compensation applies.
+
+```solidity
+function compensationPeriod() external view returns (uint64);
+```
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint64` | Compensation window in seconds. |
+
+<a id="iseligibleforvote-address"></a>
+
+### isEligibleForVote
+
+Evaluates Phase 2 voting eligibility according to own stake, sponsorability, and compensation window.
+
+```solidity
+function isEligibleForVote(address account) external view returns (bool);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| account | `address` | Member address. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `bool` | True if eligible to vote under Phase 2 arbitration rules. |
+
+<a id="availablerewardreserve"></a>
+
+### availableRewardReserve
+
+Returns the unallocated ALZE reserve available for staking rewards without touching user principal.
+
+```solidity
+function availableRewardReserve() public view returns (uint256);
+```
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint256` | Available reward reserve balance in ALZE wei. |
+
+<a id="_depositownstake-address-address-uint256"></a>
+
+### _depositOwnStake
+
+Internal helper handling own stake deposits from EOA or owned AlizeWallet.
+
+```solidity
+function _depositOwnStake(address beneficiary, address payer, uint256 amount) private;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| beneficiary | `address` | Account credited with the staked position. |
+| payer | `address` | Source address supplying ALZE tokens. |
+| amount | `uint256` | ALZE amount to stake. |
+
+<a id="_adddelegation-address-address-uint256-uint16-uint8"></a>
+
+### _addDelegation
+
+Shared helper creating or incrementing a delegated support position and notifying ResilienceIndex.
+
+```solidity
+function _addDelegation(
+        address patron,
+        address beneficiary,
+        uint256 amount,
+        uint16 donationShareBps,
+        uint8 engagementKind
+    ) private;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| patron | `address` | Supporting patron address. |
+| beneficiary | `address` | Supported beneficiary address. |
+| amount | `uint256` | Delegated ALZE amount. |
+| donationShareBps | `uint16` | Donation share in BPS (0..10,000). |
+| engagementKind | `uint8` | Engagement signal constant. |
+
+<a id="_finalizedelegationifmatured-address-address-bool"></a>
+
+### _finalizeDelegationIfMatured
+
+Converts matured donated shares of a delegation into beneficiary's unconditional own stake.
+
+```solidity
+function _finalizeDelegationIfMatured(address patron, address beneficiary, bool revertIfLocked) private;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| patron | `address` | Supporting patron address. |
+| beneficiary | `address` | Supported beneficiary address. |
+| revertIfLocked | `bool` | Whether to revert with `SoutienStillLocked` if lock has not yet expired. |
+
+<a id="_updatereward-address"></a>
+
+### _updateReward
+
+Updates global `rewardPerTokenStored` and settles accrued rewards for `account`.
+
+```solidity
+function _updateReward(address account) private;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| account | `address` | Account to settle (address(0) updates global accumulator only). |
+
+<a id="_currentrewardpertoken"></a>
+
+### _currentRewardPerToken
+
+Computes the current global reward per token scaled by 1e18 in O(1).
+
+```solidity
+function _currentRewardPerToken() private view returns (uint256);
+```
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint256` | Current accumulated reward per token. |
+
+<a id="_lasttimerewardapplicable"></a>
+
+### _lastTimeRewardApplicable
+
+Returns the latest timestamp at which rewards are applicable.
+
+```solidity
+function _lastTimeRewardApplicable() private view returns (uint64);
+```
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint64` | Minimum of `block.timestamp` and `periodFinish`. |
+
+<a id="_safegetmultiplier-address"></a>
+
+### _safeGetMultiplier
+
+Safely fetches IRC multiplier for `account`, defaulting to 10,000 BPS if unavailable.
+
+```solidity
+function _safeGetMultiplier(address account) private view returns (uint256);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| account | `address` | Member address. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint256` | Multiplier in BPS. |
+
+<a id="_safememberlocation-address"></a>
+
+### _safeMemberLocation
+
+Resolves stored member location without validating territory activation so exits never revert.
+
+```solidity
+function _safeMemberLocation(address account) private view returns (GeoLocation memory);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| account | `address` | Member address. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `GeoLocation` | GeoLocation struct (zeroed if unregistered). |
+
+<a id="_saferecordengagement-address-uint256-uint8"></a>
+
+### _safeRecordEngagement
+
+Notifies ResilienceIndex of staking/soutien engagement in O(1).
+
+```solidity
+function _safeRecordEngagement(address member, uint256 amount, uint8 kind) private;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| member | `address` | Account engaging or exiting. |
+| amount | `uint256` | Engaged ALZE amount. |
+| kind | `uint8` | Engagement signal kind constant. |
+
+<a id="_saferecorddonation-address-address-uint256-uint256"></a>
+
+### _safeRecordDonation
+
+Notifies ResilienceIndex of a delegation donation commitment.
+
+```solidity
+function _safeRecordDonation(
+        address patron,
+        address beneficiary,
+        uint256 donatedAmount,
+        uint256 totalAmount
+    ) private;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| patron | `address` | Supporting patron address. |
+| beneficiary | `address` | Supported beneficiary address. |
+| donatedAmount | `uint256` | Donated share in ALZE. |
+| totalAmount | `uint256` | Total delegation amount in ALZE. |
+

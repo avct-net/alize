@@ -1,0 +1,761 @@
+---
+title: "IMembershipRegistry"
+description: "Interface for the canonical member registry and native multi-country geographic repository."
+---
+
+# IMembershipRegistry
+
+**Title:** IMembershipRegistry
+
+**Author:** Alize Chain
+
+Interface for the canonical member registry and native multi-country geographic repository.
+
+## Functions
+
+<a id="registermember-membertype-string-geolocation-address-address-uint16-paymentattestation-bytes"></a>
+
+### registerMember
+
+Atomically registers a new member backed by an EIP-712 Foundation fiat payment attestation.
+
+```solidity
+function registerMember(
+        MemberType chosenType,
+        string calldata metadataURI,
+        GeoLocation calldata location,
+        address sponsor,
+        address boostBeneficiary,
+        uint16 donationShareBps,
+        PaymentAttestation calldata payment,
+        bytes calldata paymentSignature
+    ) external returns (address wallet, uint256 cardId);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| chosenType | `MemberType` | MemberType selected by the applicant (1..11). |
+| metadataURI | `string` | Off-chain metadata URI for the Soulbound MembershipCard. |
+| location | `GeoLocation` | Mandatory administrative geographic implantation. |
+| sponsor | `address` | Optional active sponsor address (any MemberType, address(0) if none). |
+| boostBeneficiary | `address` | Optional boostable beneficiary receiving collectivelyBoost share (address(0) if none). |
+| donationShareBps | `uint16` | Donation share (0..10,000 BPS) applied to the boost delegation. |
+| payment | `PaymentAttestation` | Fiat payment attestation struct. |
+| paymentSignature | `bytes` | EIP-712 signature from FoundationPaymentSigner. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| wallet | `address` | Address of the newly created AlizeWallet clone. |
+| cardId | `uint256` | Token ID of the newly minted MembershipCard SBT. |
+
+<a id="setmemberactivestate-address-bool"></a>
+
+### setMemberActiveState
+
+Suspends or reactivates a member without restricting sovereign fund withdrawals.
+
+```solidity
+function setMemberActiveState(address member, bool active) external;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| member | `address` | Target member address. |
+| active | `bool` | True to activate, false to suspend. |
+
+<a id="setmemberstatus-address-memberstatus"></a>
+
+### setMemberStatus
+
+Assigns an honorary status to a registered member.
+
+```solidity
+function setMemberStatus(address member, MemberStatus status) external;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| member | `address` | Target member address. |
+| status | `MemberStatus` | Honorary MemberStatus to assign. |
+
+<a id="setverificationlevel-address-verificationlevel-bytes32"></a>
+
+### setVerificationLevel
+
+Records an updated off-chain verification level for a member.
+
+```solidity
+function setVerificationLevel(address member, VerificationLevel level, bytes32 verificationRef) external;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| member | `address` | Target member address. |
+| level | `VerificationLevel` | Verification progression level. |
+| verificationRef | `bytes32` | Reference hash of off-chain verification dossier. |
+
+<a id="setmemberlocation-address-geolocation"></a>
+
+### setMemberLocation
+
+Atomically updates a member's geographic implantation and moves stock counters in ResilienceIndex.
+
+```solidity
+function setMemberLocation(address member, GeoLocation calldata newLocation) external;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| member | `address` | Target member address. |
+| newLocation | `GeoLocation` | Validated new geographic implantation. |
+
+<a id="setcountrysupport-bytes2-bool-bool"></a>
+
+### setCountrySupport
+
+Configures support and subdivision requirement for an ISO 3166-1 alpha-2 country code.
+
+```solidity
+function setCountrySupport(bytes2 countryCode, bool supported, bool requiresSubdivision) external;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| countryCode | `bytes2` | Normalized uppercase ASCII country code. |
+| supported | `bool` | True to enable, false to disable. |
+| requiresSubdivision | `bool` | True if subdivision is mandatory. |
+
+<a id="setsubdivisionsupport-bytes2-bytes3-bool"></a>
+
+### setSubdivisionSupport
+
+Configures support for an ISO 3166-2 local subdivision code under a country.
+
+```solidity
+function setSubdivisionSupport(bytes2 countryCode, bytes3 subdivisionCode, bool supported) external;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| countryCode | `bytes2` | Normalized uppercase ASCII country code. |
+| subdivisionCode | `bytes3` | Normalized uppercase ASCII alphanumeric subdivision code. |
+| supported | `bool` | True to enable, false to disable. |
+
+<a id="getprofile-address"></a>
+
+### getProfile
+
+Returns the full packed MemberProfile for `member`.
+
+```solidity
+function getProfile(address member) external view returns (MemberProfile memory);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| member | `address` | Member address. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `MemberProfile` | MemberProfile struct. |
+
+<a id="isregistered-address"></a>
+
+### isRegistered
+
+Returns whether `member` is registered.
+
+```solidity
+function isRegistered(address member) external view returns (bool);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| member | `address` | Target address. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `bool` | True if registered. |
+
+<a id="isactive-address"></a>
+
+### isActive
+
+Returns whether `member` is registered and active.
+
+```solidity
+function isActive(address member) external view returns (bool);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| member | `address` | Target address. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `bool` | True if active. |
+
+<a id="membertype-address"></a>
+
+### memberType
+
+Returns the MemberType of `member`.
+
+```solidity
+function memberType(address member) external view returns (MemberType);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| member | `address` | Target address. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `MemberType` | MemberType value. |
+
+<a id="registeredat-address"></a>
+
+### registeredAt
+
+Returns the registration timestamp of `member`.
+
+```solidity
+function registeredAt(address member) external view returns (uint64);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| member | `address` | Target address. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint64` | Registration timestamp. |
+
+<a id="walletof-address"></a>
+
+### walletOf
+
+Returns the AlizeWallet address of `member`.
+
+```solidity
+function walletOf(address member) external view returns (address);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| member | `address` | Target address. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `address` | Wallet address. |
+
+<a id="memberlocationof-address"></a>
+
+### memberLocationOf
+
+Returns the declared geographic implantation of `member`.
+
+```solidity
+function memberLocationOf(address member) external view returns (GeoLocation memory);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| member | `address` | Target address. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `GeoLocation` | GeoLocation struct. |
+
+<a id="sponsorof-address"></a>
+
+### sponsorOf
+
+Returns the immutable original sponsor of `member` (address(0) if none).
+
+```solidity
+function sponsorOf(address member) external view returns (address);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| member | `address` | Target address. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `address` | Sponsor address. |
+
+<a id="issponsorable-address"></a>
+
+### isSponsorable
+
+Returns whether `member` is registered, active, and belongs to `sponsorableTypes`.
+
+```solidity
+function isSponsorable(address member) external view returns (bool);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| member | `address` | Target member address. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `bool` | True if eligible for free soutien. |
+
+<a id="isboostable-address"></a>
+
+### isBoostable
+
+Returns whether `member` is registered, active, and belongs to `boostableTypes`.
+
+```solidity
+function isBoostable(address member) external view returns (bool);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| member | `address` | Target member address. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `bool` | True if eligible for membership collectivelyBoost. |
+
+<a id="iscoupontarget-address"></a>
+
+### isCouponTarget
+
+Returns whether `member` is registered, active, and belongs to `couponTargetTypes`.
+
+```solidity
+function isCouponTarget(address member) external view returns (bool);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| member | `address` | Target member address. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `bool` | True if eligible as a support coupon target. |
+
+<a id="issupportedlocation-bytes2-bytes3"></a>
+
+### isSupportedLocation
+
+Checks whether a country and subdivision pair is currently valid for new operations.
+
+```solidity
+function isSupportedLocation(bytes2 countryCode, bytes3 subdivisionCode) external view returns (bool);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| countryCode | `bytes2` | ISO 3166-1 alpha-2 country code. |
+| subdivisionCode | `bytes3` | ISO 3166-2 local code (or bytes3(0) if optional). |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `bool` | True if currently supported. |
+
+<a id="feeconfig"></a>
+
+### feeConfig
+
+Returns the current membership FeeConfig.
+
+```solidity
+function feeConfig() external view returns (FeeConfig memory);
+```
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `FeeConfig` | FeeConfig struct. |
+
+<a id="verificationlevelof-address"></a>
+
+### verificationLevelOf
+
+Returns the current VerificationLevel of `member`.
+
+```solidity
+function verificationLevelOf(address member) external view returns (VerificationLevel);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| member | `address` | Target member address. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `VerificationLevel` | VerificationLevel value. |
+
+## Events
+
+### MemberRegistered
+
+Emitted upon successful atomic registration of a new member.
+
+```solidity
+event MemberRegistered(
+        address indexed member,
+        MemberType indexed memberType,
+        address wallet,
+        uint256 cardId,
+        bytes32 geoKey
+    );
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| member | `address` | Registered member EOA. |
+| memberType | `MemberType` | Assigned MemberType. |
+| wallet | `address` | Deployed AlizeWallet clone address. |
+| cardId | `uint256` | Minted Soulbound MembershipCard token ID. |
+| geoKey | `bytes32` | Canonical location key keccak256(abi.encode(countryCode, subdivisionCode)). |
+
+### MemberActiveStateUpdated
+
+Emitted when a member's active state is modified by moderation/governance.
+
+```solidity
+event MemberActiveStateUpdated(address indexed member, bool active);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| member | `address` | Target member address. |
+| active | `bool` | New active status. |
+
+### MemberStatusUpdated
+
+Emitted when a member's honorary status is modified.
+
+```solidity
+event MemberStatusUpdated(address indexed member, MemberStatus status);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| member | `address` | Target member address. |
+| status | `MemberStatus` | New honorary MemberStatus. |
+
+### VerificationLevelUpdated
+
+Emitted when a member's off-chain verification progression is recorded on-chain.
+
+```solidity
+event VerificationLevelUpdated(address indexed member, VerificationLevel level, bytes32 verificationRef);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| member | `address` | Target member address. |
+| level | `VerificationLevel` | New VerificationLevel. |
+| verificationRef | `bytes32` | Off-chain verification reference hash. |
+
+### MemberLocationUpdated
+
+Emitted when a member's administrative geographic implantation is updated.
+
+```solidity
+event MemberLocationUpdated(
+        address indexed member,
+        bytes32 indexed oldGeoKey,
+        bytes32 indexed newGeoKey,
+        uint64 updatedAt
+    );
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| member | `address` | Target member address. |
+| oldGeoKey | `bytes32` | Previous canonical location key. |
+| newGeoKey | `bytes32` | New canonical location key. |
+| updatedAt | `uint64` | Timestamp of the update. |
+
+### CountrySupportUpdated
+
+Emitted when country support or subdivision requirement changes.
+
+```solidity
+event CountrySupportUpdated(bytes2 indexed countryCode, bool supported, bool requiresSubdivision);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| countryCode | `bytes2` | ISO 3166-1 alpha-2 country code. |
+| supported | `bool` | Whether the country is enabled. |
+| requiresSubdivision | `bool` | Whether subdivisions are mandatory for this country. |
+
+### SubdivisionSupportUpdated
+
+Emitted when subdivision support changes for a country.
+
+```solidity
+event SubdivisionSupportUpdated(
+        bytes2 indexed countryCode,
+        bytes3 indexed subdivisionCode,
+        bool supported
+    );
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| countryCode | `bytes2` | ISO 3166-1 alpha-2 country code. |
+| subdivisionCode | `bytes3` | ISO 3166-2 local subdivision code. |
+| supported | `bool` | Whether the subdivision is enabled. |
+
+### FeeConfigUpdated
+
+Emitted when membership fee configuration is updated.
+
+```solidity
+event FeeConfigUpdated(
+        uint256 registrationFeeEur,
+        uint16 foundationShareBps,
+        uint16 memberShareBps,
+        uint16 collectivelyBoostShareBps
+    );
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| registrationFeeEur | `uint256` | Fiat registration fee in EUR (18 decimals). |
+| foundationShareBps | `uint16` | Foundation share in BPS. |
+| memberShareBps | `uint16` | Member probation share in BPS. |
+| collectivelyBoostShareBps | `uint16` | CollectivelyBoost share in BPS. |
+
+### SponsorableTypeUpdated
+
+Emitted when free soutien eligibility changes for a MemberType.
+
+```solidity
+event SponsorableTypeUpdated(MemberType indexed memberType, bool allowed);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| memberType | `MemberType` | Target MemberType. |
+| allowed | `bool` | Whether the type is sponsorable. |
+
+### BoostableTypeUpdated
+
+Emitted when membership collectivelyBoost eligibility changes for a MemberType.
+
+```solidity
+event BoostableTypeUpdated(MemberType indexed memberType, bool allowed);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| memberType | `MemberType` | Target MemberType. |
+| allowed | `bool` | Whether the type is boostable. |
+
+### CouponTargetTypeUpdated
+
+Emitted when support coupon eligibility changes for a MemberType.
+
+```solidity
+event CouponTargetTypeUpdated(MemberType indexed memberType, bool allowed);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| memberType | `MemberType` | Target MemberType. |
+| allowed | `bool` | Whether the type can be targeted by coupons. |
+
+### ParrainageBonusPaid
+
+Emitted when fixed parrainage primes are disbursed to sponsor and member.
+
+```solidity
+event ParrainageBonusPaid(address indexed sponsor, address indexed member, uint256 amountEach);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| sponsor | `address` | Sponsor address. |
+| member | `address` | Newly registered member address. |
+| amountEach | `uint256` | Fixed bonus paid to each party. |
+
+### ProbationPeriodUpdated
+
+Emitted when probation duration is updated.
+
+```solidity
+event ProbationPeriodUpdated(uint64 probationPeriod);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| probationPeriod | `uint64` | New probation duration in seconds. |
+
+### SponsorshipCapUpdated
+
+Emitted when rolling sponsorship cap parameters are updated.
+
+```solidity
+event SponsorshipCapUpdated(uint32 cap, uint64 periodDuration);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| cap | `uint32` | Maximum sponsored registrations per period. |
+| periodDuration | `uint64` | Rolling period duration in seconds. |
+
+### ParrainageBonusAmountUpdated
+
+Emitted when fixed parrainage bonus amount is updated.
+
+```solidity
+event ParrainageBonusAmountUpdated(uint256 amount);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| amount | `uint256` | New bonus amount per party in ALZE. |
+
+### PriceOracleUpdated
+
+Emitted when the price oracle or staleness configuration is updated.
+
+```solidity
+event PriceOracleUpdated(address indexed oracle, uint64 maxStaleness);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| oracle | `address` | Price oracle address. |
+| maxStaleness | `uint64` | Maximum allowed oracle age in seconds. |
+
+### FoundationPaymentSignerUpdated
+
+Emitted when the Foundation fiat payment EIP-712 signer is updated.
+
+```solidity
+event FoundationPaymentSignerUpdated(address indexed signer);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| signer | `address` | Foundation payment signer address. |
+
+### StakingContractUpdated
+
+Emitted when the linked AlizeStaking contract address is updated.
+
+```solidity
+event StakingContractUpdated(address indexed staking);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| staking | `address` | AlizeStaking contract address. |
+

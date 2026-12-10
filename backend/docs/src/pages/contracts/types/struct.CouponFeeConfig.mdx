@@ -1,0 +1,31 @@
+---
+title: "CouponFeeConfig"
+description: "Coupon fee split in basis points."
+---
+
+# CouponFeeConfig
+
+Coupon fee split in basis points.
+
+<i>
+
+Sum of targetShareBps + couponBoostShareBps + foundationShareBps must equal 10,000.
+
+</i>
+
+```solidity
+struct CouponFeeConfig {
+    uint16 targetShareBps;
+    uint16 couponBoostShareBps;
+    uint16 foundationShareBps;
+}
+```
+
+**Properties**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| targetShareBps | `uint16` |  |
+| couponBoostShareBps | `uint16` |  |
+| foundationShareBps | `uint16` |  |
+

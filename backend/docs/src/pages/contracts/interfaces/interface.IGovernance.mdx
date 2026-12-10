@@ -1,0 +1,99 @@
+---
+title: "IGovernance"
+description: "Phase 2 Governance interface placeholder defining DAO vote weight and eligibility queries."
+---
+
+# IGovernance
+
+**Title:** IGovernance
+
+**Author:** Alize Chain
+
+Phase 2 Governance interface placeholder defining DAO vote weight and eligibility queries.
+
+<i>
+
+Implementation is intentionally deferred to Phase 2 (Governor + Timelock). Phase 1 contracts already
+     expose all required state views (`stakedOf`, `ownStakedOf`, `soutienCountOf`, `getIrcScore`, `getGenerosityBonusBps`).
+
+</i>
+
+## Functions
+
+<a id="canvote-address"></a>
+
+### canVote
+
+Returns whether `account` currently satisfies Phase 2 voting eligibility rules.
+
+```solidity
+function canVote(address account) external view returns (bool);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| account | `address` | Member address. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `bool` | True if eligible to vote. |
+
+<a id="getvotingpower-address"></a>
+
+### getVotingPower
+
+Returns the IRC-weighted voting power of `account` including generosity bonus.
+
+```solidity
+function getVotingPower(address account) external view returns (uint256);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| account | `address` | Member address. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint256` | Effective voting power. |
+
+<a id="timelock"></a>
+
+### timelock
+
+Returns the Phase 2 Timelock controller address scheduled to assume admin roles.
+
+```solidity
+function timelock() external view returns (address);
+```
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `address` | Timelock address. |
+
+## Events
+
+### GovernanceProposalQueued
+
+Emitted when Phase 2 governance inspects or records a proposal threshold check.
+
+```solidity
+event GovernanceProposalQueued(uint256 indexed proposalId, address indexed proposer);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| proposalId | `uint256` | Proposal identifier. |
+| proposer | `address` | Proposer address. |
+

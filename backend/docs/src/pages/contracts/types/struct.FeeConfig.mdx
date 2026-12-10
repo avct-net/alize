@@ -1,0 +1,33 @@
+---
+title: "FeeConfig"
+description: "Registration fee configuration and BPS split across Foundation, Member Wallet, and CollectivelyBoost."
+---
+
+# FeeConfig
+
+Registration fee configuration and BPS split across Foundation, Member Wallet, and CollectivelyBoost.
+
+<i>
+
+Sum of foundationShareBps + memberShareBps + collectivelyBoostShareBps must equal 10,000.
+
+</i>
+
+```solidity
+struct FeeConfig {
+    uint256 registrationFeeEur;
+    uint16 foundationShareBps;
+    uint16 memberShareBps;
+    uint16 collectivelyBoostShareBps;
+}
+```
+
+**Properties**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| registrationFeeEur | `uint256` |  |
+| foundationShareBps | `uint16` |  |
+| memberShareBps | `uint16` |  |
+| collectivelyBoostShareBps | `uint16` |  |
+

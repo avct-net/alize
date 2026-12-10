@@ -1,0 +1,117 @@
+---
+title: "Alize"
+description: "Bounded-supply governance and utility ERC-20 token (ALZE) for the Alize Chain ecosystem."
+---
+
+# Alize
+
+**Inherits:** ERC20, ERC20Burnable, ERC20Permit, ERC20Votes, AccessControl, [IAlizeToken](/contracts/interfaces/interface.IAlizeToken)
+
+**Title:** Alize
+
+**Author:** Alize Chain
+
+Bounded-supply governance and utility ERC-20 token (ALZE) for the Alize Chain ecosystem.
+
+<i>
+
+Total supply is strictly fixed at 50,000,000 ALZE minted once in the constructor.
+     No post-deployment mint function and no MINTER_ROLE exist. Uses timestamp-based ERC-6372 clock
+     for Phase 2 DAO Governor compatibility.
+
+</i>
+
+## Functions
+
+<a id="constructor-address-address"></a>
+
+### constructor
+
+Deploys the Alize token and mints the entire bounded supply once to `initialHolder`.
+
+```solidity
+constructor(
+        address admin,
+        address initialHolder
+    ) ERC20("Alize", "ALZE") ERC20Permit("Alize");
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| admin | `address` | Address receiving `DEFAULT_ADMIN_ROLE` (Phase 1 multisig, transferable to DAO Timelock). |
+| initialHolder | `address` | Address receiving the full 50,000,000 ALZE initial supply. |
+
+<a id="clock"></a>
+
+### clock
+
+Returns the current voting clock timestamp.
+
+```solidity
+function clock() public view override(Votes, IAlizeToken) returns (uint48);
+```
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint48` | Current block timestamp as a uint48. |
+
+<a id="clock_mode"></a>
+
+### CLOCK_MODE
+
+Returns the ERC-6372 clock mode descriptor (`mode=timestamp`).
+
+```solidity
+function CLOCK_MODE() public pure override(Votes, IAlizeToken) returns (string memory);
+```
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `string` | Clock mode string. |
+
+<a id="nonces-address"></a>
+
+### nonces
+
+Returns the current ERC-2612 permit nonce for `owner`.
+
+```solidity
+function nonces(address owner) public view override(ERC20Permit, Nonces, IERC20Permit) returns (uint256);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| owner | `address` | Token holder address. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint256` | Current nonce value. |
+
+<a id="_update-address-address-uint256"></a>
+
+### _update
+
+Internal ERC-20 transfer hook updating vote checkpoints via ERC20Votes.
+
+```solidity
+function _update(address from, address to, uint256 value) internal override(ERC20, ERC20Votes);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| from | `address` | Source address (address(0) for constructor mint). |
+| to | `address` | Destination address (address(0) for burn). |
+| value | `uint256` | Token amount transferred. |
+

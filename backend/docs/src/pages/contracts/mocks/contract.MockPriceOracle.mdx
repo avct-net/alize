@@ -1,0 +1,164 @@
+---
+title: "MockPriceOracle"
+description: "Test-only Chainlink-compatible ALZE/EUR oracle mock for deterministic Hardhat testing."
+---
+
+# MockPriceOracle
+
+**Inherits:** [IPriceOracle](/contracts/interfaces/interface.IPriceOracle)
+
+**Title:** MockPriceOracle
+
+**Author:** Alize Chain
+
+Test-only Chainlink-compatible ALZE/EUR oracle mock for deterministic Hardhat testing.
+
+## Constants
+
+### _decimals
+
+<i>
+
+Configured price decimal precision.
+
+</i>
+
+```solidity
+uint8 private immutable _decimals;
+```
+
+## State Variables
+
+### _answer
+
+<i>
+
+Latest mocked ALZE/EUR price answer.
+
+</i>
+
+```solidity
+int256 private _answer;
+```
+
+### _updatedAt
+
+<i>
+
+Latest mocked update timestamp.
+
+</i>
+
+```solidity
+uint256 private _updatedAt;
+```
+
+### _roundId
+
+<i>
+
+Latest mocked round ID.
+
+</i>
+
+```solidity
+uint80 private _roundId = 1;
+```
+
+## Functions
+
+<a id="constructor-uint8-int256"></a>
+
+### constructor
+
+Deploys the mock oracle with an initial price and decimal precision.
+
+```solidity
+constructor(uint8 decimals_, int256 initialAnswer);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| decimals_ | `uint8` | Price decimals (typically 8). |
+| initialAnswer | `int256` | Initial ALZE/EUR price scaled by `decimals_`. |
+
+<a id="setprice-int256"></a>
+
+### setPrice
+
+Updates the mocked price and sets updatedAt to current block timestamp.
+
+```solidity
+function setPrice(int256 newAnswer) external;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| newAnswer | `int256` | New ALZE/EUR price answer. |
+
+<a id="setpricewithtimestamp-int256-uint256"></a>
+
+### setPriceWithTimestamp
+
+Updates the mocked price with an explicit timestamp (for staleness testing).
+
+```solidity
+function setPriceWithTimestamp(int256 newAnswer, uint256 updatedAt_) external;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| newAnswer | `int256` | New ALZE/EUR price answer. |
+| updatedAt_ | `uint256` | Explicit update timestamp. |
+
+<a id="decimals"></a>
+
+### decimals
+
+Returns the number of decimals of the oracle answer.
+
+```solidity
+function decimals() external view returns (uint8);
+```
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint8` | Decimal precision of the price feed. |
+
+<a id="latestrounddata"></a>
+
+### latestRoundData
+
+Returns the latest round price data from the external oracle.
+
+```solidity
+function latestRoundData()
+        external
+        view
+        returns (
+            uint80 roundId,
+            int256 answer,
+            uint256 startedAt,
+            uint256 updatedAt,
+            uint80 answeredInRound
+        );
+```
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| roundId | `uint80` | Round identifier. |
+| answer | `int256` | Price of 1 ALZE in EUR scaled by `decimals()`. |
+| startedAt | `uint256` | Timestamp when the round started. |
+| updatedAt | `uint256` | Timestamp when the round was last updated. |
+| answeredInRound | `uint80` | Round ID in which the answer was computed. |
+

@@ -1,0 +1,21 @@
+---
+title: "ContributionMismatch"
+description: "Thrown when an impact certificate's contribution amount does not match Treasury records."
+---
+
+# ContributionMismatch
+
+Thrown when an impact certificate's contribution amount does not match Treasury records.
+
+```solidity
+error ContributionMismatch(address funder, uint256 declared, uint256 recorded);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| funder | `address` | Funder address. |
+| declared | `uint256` | Amount declared for minting. |
+| recorded | `uint256` | Cumulative contribution recorded in AlizeTreasury. |
+

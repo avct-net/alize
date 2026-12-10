@@ -1,0 +1,25 @@
+{
+  "id": "card-15",
+  "address": "0xbDA5747bFD65F08deb54cb465eB87D40e51B197E",
+  "cardId": "15",
+  "memberType": 6,
+  "name": "Camille Delacroix",
+  "sigle": "CD",
+  "countryCode": "FR",
+  "departmentCode": "31",
+  "departmentName": "Haute-Garonne",
+  "regionName": "Occitanie",
+  "postalCode": "31000",
+  "communeName": "Toulouse",
+  "coordinates": [
+    1.4442,
+    43.6047
+  ],
+  "images": [
+    "/venues/cacn-4.svg"
+  ],
+  "description": "Adhérente culturelle active en Occitanie participant aux expositions et rencontres du réseau Alize (adhésion > 30 jours).",
+  "isBoostable": false,
+  "isActive": true,
+  "createdAt": "2026-10-30T16:45:00.000Z"
+}

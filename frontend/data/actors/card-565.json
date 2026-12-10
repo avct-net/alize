@@ -1,0 +1,24 @@
+{
+  "id": "card-565",
+  "address": "0x8626f6940E2eb28930eFb4CeF49B2d1F2C9C1199",
+  "cardId": "565",
+  "memberType": 10,
+  "name": "Artist run space",
+  "sigle": "ARS",
+  "countryCode": "FR",
+  "departmentCode": "43",
+  "departmentName": "Haute-Loire",
+  "regionName": "Auvergne-Rhône-Alpes",
+  "postalCode": "43100",
+  "communeName": "Brioude",
+  "coordinates": [
+    3.3847,
+    45.2968
+  ],
+  "images": [
+    "/venues/cacn-1.svg"
+  ],
+  "description": "",
+  "isBoostable": true,
+  "createdAt": "2026-12-04T17:16:17.252Z"
+}

@@ -1,0 +1,31 @@
+---
+title: "PaymentAttestation"
+description: "EIP-712 attestation signed off-chain by the Foundation confirming fiat membership payment."
+---
+
+# PaymentAttestation
+
+EIP-712 attestation signed off-chain by the Foundation confirming fiat membership payment.
+
+```solidity
+struct PaymentAttestation {
+    address member;
+    uint256 fiatAmountEur;
+    bytes32 paymentRef;
+    bytes32 locationHash;
+    uint256 deadline;
+    uint256 nonce;
+}
+```
+
+**Properties**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| member | `address` |  |
+| fiatAmountEur | `uint256` |  |
+| paymentRef | `bytes32` |  |
+| locationHash | `bytes32` |  |
+| deadline | `uint256` |  |
+| nonce | `uint256` |  |
+

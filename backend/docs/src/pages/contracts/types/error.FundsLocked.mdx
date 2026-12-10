@@ -1,0 +1,20 @@
+---
+title: "FundsLocked"
+description: "Thrown when funds are locked during probation and cannot be withdrawn."
+---
+
+# FundsLocked
+
+Thrown when funds are locked during probation and cannot be withdrawn.
+
+```solidity
+error FundsLocked(uint256 locked, uint64 unlockTimestamp);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| locked | `uint256` | Amount of ALZE currently locked. |
+| unlockTimestamp | `uint64` | Timestamp when the probation lock expires. |
+

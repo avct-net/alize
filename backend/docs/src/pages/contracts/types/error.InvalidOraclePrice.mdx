@@ -1,0 +1,19 @@
+---
+title: "InvalidOraclePrice"
+description: "Thrown when the oracle returns a non-positive price or exceeds deviation limits."
+---
+
+# InvalidOraclePrice
+
+Thrown when the oracle returns a non-positive price or exceeds deviation limits.
+
+```solidity
+error InvalidOraclePrice(int256 price);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| price | `int256` | Invalid or deviated oracle price value. |
+

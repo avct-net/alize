@@ -1,0 +1,19 @@
+---
+title: "SubdivisionRequired"
+description: "Thrown when an empty subdivision is provided for a country requiring subdivisions."
+---
+
+# SubdivisionRequired
+
+Thrown when an empty subdivision is provided for a country requiring subdivisions.
+
+```solidity
+error SubdivisionRequired(bytes2 countryCode);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| countryCode | `bytes2` | ISO 3166-1 alpha-2 country code. |
+

@@ -1,0 +1,331 @@
+---
+title: "ActionValidator"
+description: "Validates EIP-712 dynamic QR code AccessRequests (ECDSA & ERC-1271), enforces service geographic rules, distributes pre-funded ALZE service rewards, and logs IRC activities."
+---
+
+# ActionValidator
+
+**Inherits:** AccessControl, ReentrancyGuard, EIP712, [IService](/contracts/interfaces/interface.IService)
+
+**Title:** ActionValidator
+
+**Author:** Alize Chain
+
+Validates EIP-712 dynamic QR code AccessRequests (ECDSA & ERC-1271), enforces service
+        geographic rules, distributes pre-funded ALZE service rewards, and logs IRC activities.
+
+<i>
+
+Never mints tokens; rewards strictly draw from the pre-funded ALZE balance held by this contract.
+
+</i>
+
+## Constants
+
+### GEO_LOCATION_TYPEHASH
+
+EIP-712 typehash for nested GeoLocation struct.
+
+```solidity
+bytes32 public constant GEO_LOCATION_TYPEHASH =
+        keccak256("GeoLocation(bytes2 countryCode,bytes3 subdivisionCode)");
+```
+
+### ACCESS_REQUEST_TYPEHASH
+
+EIP-712 typehash for AccessRequest referencing GeoLocation.
+
+```solidity
+bytes32 public constant ACCESS_REQUEST_TYPEHASH =
+        keccak256(
+            "AccessRequest(address member,uint256 cardId,uint256 serviceId,address venue,GeoLocation location,uint256 nonce,uint256 deadline)GeoLocation(bytes2 countryCode,bytes3 subdivisionCode)"
+        );
+```
+
+### alzeToken
+
+ALZE token contract.
+
+```solidity
+IERC20 public immutable alzeToken;
+```
+
+### membershipCard
+
+MembershipCard SBT contract.
+
+```solidity
+IMembershipCard public immutable membershipCard;
+```
+
+### membershipRegistry
+
+MembershipRegistry contract validating locations and member status.
+
+```solidity
+IMembershipRegistry public immutable membershipRegistry;
+```
+
+### resilienceIndex
+
+ResilienceIndex contract recording validated activities and realizations.
+
+```solidity
+IResilience public immutable resilienceIndex;
+```
+
+### treasury
+
+Treasury address receiving foundation service reward shares.
+
+```solidity
+address public immutable treasury;
+```
+
+## State Variables
+
+### _usedNonces
+
+<i>
+
+Consumed EIP-712 nonces per member signer.
+
+</i>
+
+```solidity
+mapping(address member => mapping(uint256 nonce => bool)) private _usedNonces;
+```
+
+### _serviceRewards
+
+<i>
+
+Reward configuration indexed by serviceId.
+
+</i>
+
+```solidity
+mapping(uint256 serviceId => ServiceRewardConfig) private _serviceRewards;
+```
+
+### _serviceLocationRules
+
+<i>
+
+Geographic validation rule indexed by serviceId.
+
+</i>
+
+```solidity
+mapping(uint256 serviceId => ServiceLocationRule) private _serviceLocationRules;
+```
+
+## Functions
+
+<a id="constructor-address-address-address-address-address-address"></a>
+
+### constructor
+
+Initializes ActionValidator with immutable protocol dependencies and interim admin multisig.
+
+```solidity
+constructor(
+        address alzeToken_,
+        address membershipCard_,
+        address membershipRegistry_,
+        address resilienceIndex_,
+        address treasury_,
+        address admin
+    ) EIP712("AlizeActionValidator", "1");
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| alzeToken_ | `address` | ALZE token contract address. |
+| membershipCard_ | `address` | MembershipCard SBT contract address. |
+| membershipRegistry_ | `address` | MembershipRegistry contract address. |
+| resilienceIndex_ | `address` | ResilienceIndex contract address. |
+| treasury_ | `address` | AlizeTreasury contract address. |
+| admin | `address` | Interim multisig address receiving `DEFAULT_ADMIN_ROLE` and `MODERATOR_ROLE`. |
+
+<a id="validateaction-accessrequest-bytes"></a>
+
+### validateAction
+
+Validates a member's EIP-712 QR AccessRequest (ECDSA or ERC-1271), transfers rewards from reserve, and records IRC activity.
+
+```solidity
+function validateAction(AccessRequest calldata request, bytes calldata signature) external nonReentrant;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| request | `AccessRequest` | AccessRequest struct signed by the member. |
+| signature | `bytes` | EIP-712 / ERC-1271 signature bytes. |
+
+<a id="recordrealization-address-bytes32-geolocation"></a>
+
+### recordRealization
+
+Records a unique completed cultural realization on-chain. Restricted to MODERATOR_ROLE.
+
+```solidity
+function recordRealization(
+        address member,
+        bytes32 realizationId,
+        GeoLocation calldata location
+    ) external onlyRole(MODERATOR_ROLE) nonReentrant;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| member | `address` | Member address credited with the realization. |
+| realizationId | `bytes32` | Unique realization identifier. |
+| location | `GeoLocation` | Territorial location where the realization took place. |
+
+<a id="fundrewardreserve-uint256"></a>
+
+### fundRewardReserve
+
+Transfers ALZE into the ActionValidator service reward reserve.
+
+```solidity
+function fundRewardReserve(uint256 amount) external nonReentrant;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| amount | `uint256` | ALZE amount to deposit into reserve. |
+
+<a id="setservicerewardconfig-uint256-uint256-uint256-uint256"></a>
+
+### setServiceRewardConfig
+
+Configures reward amounts per validated action for `serviceId`. Restricted to DEFAULT_ADMIN_ROLE.
+
+```solidity
+function setServiceRewardConfig(
+        uint256 serviceId,
+        uint256 memberReward,
+        uint256 venueReward,
+        uint256 foundationReward
+    ) external onlyRole(DEFAULT_ADMIN_ROLE);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| serviceId | `uint256` | Service identifier. |
+| memberReward | `uint256` | ALZE reward paid to member. |
+| venueReward | `uint256` | ALZE reward paid to venue. |
+| foundationReward | `uint256` | ALZE reward paid to Treasury. |
+
+<a id="setservicelocationrule-uint256-bool-bool"></a>
+
+### setServiceLocationRule
+
+Configures territorial matching rules for `serviceId`. Restricted to DEFAULT_ADMIN_ROLE.
+
+```solidity
+function setServiceLocationRule(
+        uint256 serviceId,
+        bool venueMatchRequired,
+        bool offSiteAllowed
+    ) external onlyRole(DEFAULT_ADMIN_ROLE);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| serviceId | `uint256` | Service identifier. |
+| venueMatchRequired | `bool` | True if location must match registered venue location. |
+| offSiteAllowed | `bool` | True if off-site actions are permitted for this service. |
+
+<a id="getservicelocationrule-uint256"></a>
+
+### getServiceLocationRule
+
+Returns the location rule configured for `serviceId`.
+
+```solidity
+function getServiceLocationRule(uint256 serviceId) external view returns (ServiceLocationRule memory);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| serviceId | `uint256` | Service identifier. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `ServiceLocationRule` | ServiceLocationRule struct. |
+
+<a id="getservicerewardconfig-uint256"></a>
+
+### getServiceRewardConfig
+
+Returns the reward configuration for `serviceId`.
+
+```solidity
+function getServiceRewardConfig(uint256 serviceId) external view returns (ServiceRewardConfig memory);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| serviceId | `uint256` | Service identifier. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `ServiceRewardConfig` | ServiceRewardConfig struct. |
+
+<a id="rewardreserve"></a>
+
+### rewardReserve
+
+Returns current ALZE balance held as service reward reserve.
+
+```solidity
+function rewardReserve() external view returns (uint256);
+```
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint256` | Reserve ALZE balance. |
+
+<a id="_enforceservicelocationrule-uint256-address-bytes32"></a>
+
+### _enforceServiceLocationRule
+
+Enforces service-level territorial matching against the venue's registered implantation.
+
+```solidity
+function _enforceServiceLocationRule(uint256 serviceId, address venue, bytes32 providedGeoKey) private view;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| serviceId | `uint256` | Service identifier. |
+| venue | `address` | Venue address in the AccessRequest. |
+| providedGeoKey | `bytes32` | Hash of the location signed in the AccessRequest. |
+

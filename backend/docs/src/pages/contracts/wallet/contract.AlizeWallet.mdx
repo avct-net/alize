@@ -1,0 +1,347 @@
+---
+title: "AlizeWallet"
+description: "Minimal sovereign vault cloned via EIP-1167 for each registered Alize member."
+---
+
+# AlizeWallet
+
+**Inherits:** Initializable, ReentrancyGuard, [IAlizeWallet](/contracts/interfaces/interface.IAlizeWallet)
+
+**Title:** AlizeWallet
+
+**Author:** Alize Chain
+
+Minimal sovereign vault cloned via EIP-1167 for each registered Alize member.
+
+<i>
+
+Enforces probation fund locks while guaranteeing unconditional withdrawal of unlocked personal
+     funds regardless of member suspension status (P0 invariant). Master implementation locks
+     initializers in its constructor via `_disableInitializers()`.
+
+</i>
+
+## State Variables
+
+### _owner
+
+<i>
+
+Sovereign EOA owner of this wallet clone.
+
+</i>
+
+```solidity
+address private _owner;
+```
+
+### _factory
+
+<i>
+
+WalletFactory maintaining the central spender whitelist and REGISTRY_ROLE.
+
+</i>
+
+```solidity
+address private _factory;
+```
+
+### _alzeToken
+
+<i>
+
+ALZE token contract address.
+
+</i>
+
+```solidity
+IERC20 private _alzeToken;
+```
+
+### _lockedAmount
+
+<i>
+
+ALZE amount locked during probation.
+
+</i>
+
+```solidity
+uint256 private _lockedAmount;
+```
+
+### _unlockTimestamp
+
+<i>
+
+Timestamp when the probation lock expires.
+
+</i>
+
+```solidity
+uint64 private _unlockTimestamp;
+```
+
+## Functions
+
+<a id="onlyowner"></a>
+
+### onlyOwner
+
+Restricts function execution to the sovereign wallet owner.
+
+```solidity
+modifier onlyOwner();
+```
+
+<a id="constructor"></a>
+
+### constructor
+
+Disables initializers on the master implementation contract to prevent takeover.
+
+```solidity
+constructor();
+```
+
+<a id="initialize-address-address-address"></a>
+
+### initialize
+
+Initializes the EIP-1167 clone atomically upon deployment.
+
+```solidity
+function initialize(address owner_, address factory_, address alzeToken_) external;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| owner_ | `address` | Sovereign member address owning the wallet. |
+| factory_ | `address` | Address of the WalletFactory maintaining the spender whitelist. |
+| alzeToken_ | `address` | Address of the ALZE token contract. |
+
+<a id="send-address-uint256"></a>
+
+### send
+
+Sends unlocked ALZE to a recipient. Unconditionally callable by owner even if suspended.
+
+```solidity
+function send(address to, uint256 amount) external onlyOwner nonReentrant;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| to | `address` | Recipient address. |
+| amount | `uint256` | Amount of ALZE to send. |
+
+<a id="deposit-uint256"></a>
+
+### deposit
+
+Deposits ALZE into the wallet from `msg.sender`.
+
+```solidity
+function deposit(uint256 amount) external nonReentrant;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| amount | `uint256` | Amount of ALZE to transfer into the wallet. |
+
+<a id="payservice-address-uint256"></a>
+
+### payService
+
+Pays a service recipient from unlocked ALZE balance.
+
+```solidity
+function payService(address recipient, uint256 amount) external onlyOwner nonReentrant;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| recipient | `address` | Service provider or venue address. |
+| amount | `uint256` | Amount of ALZE to pay. |
+
+<a id="approvespender-address-address-uint256"></a>
+
+### approveSpender
+
+Approves a whitelisted spender (e.g. AlizeStaking) to pull tokens from the wallet.
+
+```solidity
+function approveSpender(address token, address spender, uint256 amount) external onlyOwner nonReentrant;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| token | `address` | ERC-20 token address. |
+| spender | `address` | Target spender address (must be whitelisted in WalletFactory). |
+| amount | `uint256` | Allowance amount. |
+
+<a id="lockfunds-uint256-uint64"></a>
+
+### lockFunds
+
+Locks probation funds until `unlockTimestamp_`. Restricted to REGISTRY_ROLE via factory/registry.
+
+```solidity
+function lockFunds(uint256 amount, uint64 unlockTimestamp_) external nonReentrant;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| amount | `uint256` | Amount of ALZE to lock in probation. |
+| unlockTimestamp_ | `uint64` | Unix timestamp when probation ends. |
+
+<a id="owner"></a>
+
+### owner
+
+Returns the sovereign owner address of the wallet.
+
+```solidity
+function owner() external view returns (address);
+```
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `address` | Wallet owner EOA. |
+
+<a id="factory"></a>
+
+### factory
+
+Returns the WalletFactory address associated with this wallet.
+
+```solidity
+function factory() external view returns (address);
+```
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `address` | Factory contract address. |
+
+<a id="alzetoken"></a>
+
+### alzeToken
+
+Returns the ALZE token address associated with this wallet.
+
+```solidity
+function alzeToken() external view returns (address);
+```
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `address` | ALZE token contract address. |
+
+<a id="lockedbalance"></a>
+
+### lockedBalance
+
+Returns the amount of ALZE currently locked in probation (0 once expired).
+
+```solidity
+function lockedBalance() public view returns (uint256);
+```
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint256` | Locked ALZE amount. |
+
+<a id="unlockedbalance"></a>
+
+### unlockedBalance
+
+Returns the amount of ALZE currently unlocked and freely withdrawable.
+
+```solidity
+function unlockedBalance() public view returns (uint256);
+```
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint256` | Unlocked ALZE amount. |
+
+<a id="unlocktimestamp"></a>
+
+### unlockTimestamp
+
+Returns the probation unlock timestamp.
+
+```solidity
+function unlockTimestamp() external view returns (uint64);
+```
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint64` | Unix timestamp when probation expires. |
+
+<a id="_initializeinternal-address-address-address"></a>
+
+### _initializeInternal
+
+Internal initializer protected by OpenZeppelin `initializer` modifier.
+
+<i>
+
+Rejects calls on the master implementation (`_disableInitializers`) with `InvalidInitialization`.
+
+</i>
+
+```solidity
+function _initializeInternal(address owner_, address factory_, address alzeToken_) private initializer;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| owner_ | `address` | Sovereign member address owning the clone. |
+| factory_ | `address` | WalletFactory address. |
+| alzeToken_ | `address` | ALZE token address. |
+
+<a id="_transferunlocked-address-uint256"></a>
+
+### _transferUnlocked
+
+Validates unlocked balance and probation status before transferring ALZE.
+
+```solidity
+function _transferUnlocked(address to, uint256 amount) private;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| to | `address` | Destination address. |
+| amount | `uint256` | Amount of ALZE to transfer. |
+

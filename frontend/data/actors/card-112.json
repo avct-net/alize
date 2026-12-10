@@ -1,0 +1,24 @@
+{
+  "id": "card-112",
+  "address": "0x2b3e3Ab0F03Db281CF3f155bea3E2154755bE10F",
+  "cardId": "112",
+  "memberType": 6,
+  "name": "CANAP27",
+  "sigle": "CANAP27",
+  "countryCode": "FR",
+  "departmentCode": "27",
+  "departmentName": "Eure",
+  "regionName": "Normandie",
+  "postalCode": "27400",
+  "communeName": "Canappeville",
+  "coordinates": [
+    1.0959,
+    49.1546
+  ],
+  "images": [
+    "/venues/cacn-1.svg"
+  ],
+  "description": "",
+  "isBoostable": false,
+  "createdAt": "2026-12-04T22:24:00.325Z"
+}

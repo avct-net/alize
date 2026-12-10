@@ -1,0 +1,20 @@
+---
+title: "SponsorshipCapReached"
+description: "Thrown when a sponsor has reached the maximum registrations allowed in the rolling period."
+---
+
+# SponsorshipCapReached
+
+Thrown when a sponsor has reached the maximum registrations allowed in the rolling period.
+
+```solidity
+error SponsorshipCapReached(address sponsor, uint64 periodStart);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| sponsor | `address` | Sponsor address that reached the cap. |
+| periodStart | `uint64` | Timestamp of the active rolling window start. |
+

@@ -1,0 +1,25 @@
+{
+  "id": "card-693",
+  "address": "0x9f142d1BA0aD969Af232C0c49B3F12cD425B1297",
+  "cardId": "693",
+  "memberType": 8,
+  "name": "vincent",
+  "sigle": "VIN75017",
+  "countryCode": "FR",
+  "departmentCode": "75",
+  "departmentName": "Paris",
+  "regionName": "Île-de-France",
+  "postalCode": "75017",
+  "communeName": "Paris",
+  "coordinates": [
+    2.347,
+    48.8589
+  ],
+  "images": [
+    "/api/uploads/profile/profile-1796864611581-67203668b96d.jpg"
+  ],
+  "description": "",
+  "isBoostable": false,
+  "isActive": true,
+  "createdAt": "2026-12-10T01:04:42.481Z"
+}

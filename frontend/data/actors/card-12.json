@@ -1,0 +1,25 @@
+{
+  "id": "card-12",
+  "address": "0xdF3e18d64BC6A983f673Ab319CCaE4f1a57C7097",
+  "cardId": "12",
+  "memberType": 1,
+  "name": "Atelier Lumière Montmartre",
+  "sigle": "ALM",
+  "countryCode": "FR",
+  "departmentCode": "75",
+  "departmentName": "Paris",
+  "regionName": "Île-de-France",
+  "postalCode": "75018",
+  "communeName": "Paris",
+  "coordinates": [
+    2.3431,
+    48.8867
+  ],
+  "images": [
+    "/venues/cacn-3.svg"
+  ],
+  "description": "Atelier de création plastique et gravure contemporaine à Montmartre (adhésion > 30 jours, probation expirée).",
+  "isBoostable": false,
+  "isActive": true,
+  "createdAt": "2026-10-15T09:30:00.000Z"
+}

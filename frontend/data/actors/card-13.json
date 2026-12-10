@@ -1,0 +1,26 @@
+{
+  "id": "card-13",
+  "address": "0xcd3B766CCDd6AE721141F452C550Ca635964ce71",
+  "cardId": "13",
+  "memberType": 7,
+  "name": "La Fabrique Contemporaine",
+  "sigle": "LFC",
+  "countryCode": "FR",
+  "departmentCode": "69",
+  "departmentName": "Rhône",
+  "regionName": "Auvergne-Rhône-Alpes",
+  "postalCode": "69001",
+  "communeName": "Lyon",
+  "coordinates": [
+    4.832,
+    45.7676
+  ],
+  "images": [
+    "/venues/adc-1.svg",
+    "/venues/adc-2.svg"
+  ],
+  "description": "Lieu d'exposition et de médiation dédié aux scènes émergentes en Auvergne-Rhône-Alpes (adhésion > 30 jours).",
+  "isBoostable": true,
+  "isActive": true,
+  "createdAt": "2026-10-20T14:00:00.000Z"
+}

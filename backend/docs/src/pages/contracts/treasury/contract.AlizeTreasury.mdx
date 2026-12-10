@@ -1,0 +1,326 @@
+---
+title: "AlizeTreasury"
+description: "Manages the bounded ALZE treasury, periodic budgets, reserve funding, and verifiable funder contributions."
+---
+
+# AlizeTreasury
+
+**Inherits:** AccessControl, ReentrancyGuard, [IAlizeTreasury](/contracts/interfaces/interface.IAlizeTreasury)
+
+**Title:** AlizeTreasury
+
+**Author:** Alize Chain
+
+Manages the bounded ALZE treasury, periodic budgets, reserve funding, and verifiable funder contributions.
+
+<i>
+
+Never mints tokens; all disbursements strictly draw from existing ALZE balances and configured periodic budgets.
+
+</i>
+
+## Constants
+
+### alzeToken
+
+Reference to the immutable ALZE token contract.
+
+```solidity
+IERC20 public immutable alzeToken;
+```
+
+## State Variables
+
+### _budgets
+
+<i>
+
+Periodic budget envelopes indexed by budget key.
+
+</i>
+
+```solidity
+mapping(bytes32 => Budget) private _budgets;
+```
+
+### _cumulativeContributions
+
+<i>
+
+Cumulative ALZE contributed per funder address.
+
+</i>
+
+```solidity
+mapping(address => uint256) private _cumulativeContributions;
+```
+
+### _lastContributionAt
+
+<i>
+
+Timestamp of the latest recorded contribution per funder address.
+
+</i>
+
+```solidity
+mapping(address => uint256) private _lastContributionAt;
+```
+
+## Functions
+
+<a id="constructor-address-address"></a>
+
+### constructor
+
+Initializes the treasury contract with the interim multisig admin and ALZE token address.
+
+```solidity
+constructor(address admin, address alzeToken_);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| admin | `address` | Address granted `DEFAULT_ADMIN_ROLE` (Phase 1 multisig). |
+| alzeToken_ | `address` | Address of the deployed Alize (ALZE) token contract. |
+
+<a id="setbudget-bytes32-uint256-uint64-uint64"></a>
+
+### setBudget
+
+Configures a periodic budget envelope. Restricted to DEFAULT_ADMIN_ROLE.
+
+```solidity
+function setBudget(
+        bytes32 budgetKey,
+        uint256 amount,
+        uint64 periodStart,
+        uint64 periodEnd
+    ) external onlyRole(DEFAULT_ADMIN_ROLE);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| budgetKey | `bytes32` | Budget identifier key. |
+| amount | `uint256` | ALZE amount allocated for the period. |
+| periodStart | `uint64` | Period start timestamp. |
+| periodEnd | `uint64` | Period end timestamp. |
+
+<a id="fundregistration-address-uint256"></a>
+
+### fundRegistration
+
+Disburses ALZE from REGISTRATION_BUDGET for a fiat-backed registration. Restricted to REGISTRY_ROLE.
+
+```solidity
+function fundRegistration(address to, uint256 amount) external onlyRole(REGISTRY_ROLE) nonReentrant;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| to | `address` | Recipient address (MembershipRegistry). |
+| amount | `uint256` | ALZE amount to transfer. |
+
+<a id="payparrainageprime-address-address-uint256"></a>
+
+### payParrainagePrime
+
+Disburses fixed parrainage bonuses from PARRAINAGE_BUDGET to both sponsor and new member. Restricted to REGISTRY_ROLE.
+
+```solidity
+function payParrainagePrime(
+        address sponsor,
+        address member,
+        uint256 amountEach
+    ) external onlyRole(REGISTRY_ROLE) nonReentrant;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| sponsor | `address` | Sponsor receiving address (wallet or EOA). |
+| member | `address` | New member receiving address (AlizeWallet). |
+| amountEach | `uint256` | Fixed bonus amount transferred to each party. |
+
+<a id="fundcoupon-address-uint256"></a>
+
+### fundCoupon
+
+Disburses ALZE from COUPON_BUDGET for a fiat-backed support coupon. Restricted to COUPON_ROLE.
+
+```solidity
+function fundCoupon(address to, uint256 amount) external onlyRole(COUPON_ROLE) nonReentrant;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| to | `address` | Recipient address (SupportCoupon). |
+| amount | `uint256` | ALZE amount to transfer. |
+
+<a id="fundrewardreserve-address-uint256"></a>
+
+### fundRewardReserve
+
+Funds a reward reserve contract (AlizeStaking or ActionValidator). Restricted to DEFAULT_ADMIN_ROLE.
+
+```solidity
+function fundRewardReserve(
+        address reserveContract,
+        uint256 amount
+    ) external onlyRole(DEFAULT_ADMIN_ROLE) nonReentrant;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| reserveContract | `address` | Target reserve contract. |
+| amount | `uint256` | ALZE amount to transfer. |
+
+<a id="contribute-uint256"></a>
+
+### contribute
+
+Allows a funder to inject ALZE directly into the treasury and record its contribution on-chain.
+
+```solidity
+function contribute(uint256 amount) external nonReentrant;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| amount | `uint256` | ALZE amount to contribute. |
+
+<a id="contributefor-address-uint256"></a>
+
+### contributeFor
+
+Records a treasury contribution on behalf of a funder after off-chain fiat conversion. Restricted to MODERATOR_ROLE.
+
+```solidity
+function contributeFor(address funder, uint256 amount) external onlyRole(MODERATOR_ROLE) nonReentrant;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| funder | `address` | Funder address credited on-chain. |
+| amount | `uint256` | ALZE amount transferred and credited. |
+
+<a id="getcontribution-address"></a>
+
+### getContribution
+
+Returns cumulative contribution total and last contribution timestamp for `funder`.
+
+```solidity
+function getContribution(
+        address funder
+    ) external view returns (uint256 cumulativeTotal, uint256 lastContributionAt);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| funder | `address` | Funder address. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| cumulativeTotal | `uint256` | Total ALZE contributed by `funder`. |
+| lastContributionAt | `uint256` | Timestamp of the latest contribution. |
+
+<a id="getbudget-bytes32"></a>
+
+### getBudget
+
+Returns the full Budget configuration and spent state for `budgetKey`.
+
+```solidity
+function getBudget(bytes32 budgetKey) external view returns (Budget memory);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| budgetKey | `bytes32` | Budget identifier key. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `Budget` | Budget struct. |
+
+<a id="remainingbudget-bytes32"></a>
+
+### remainingBudget
+
+Returns remaining available ALZE in `budgetKey`.
+
+```solidity
+function remainingBudget(bytes32 budgetKey) external view returns (uint256);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| budgetKey | `bytes32` | Budget identifier key. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint256` | Remaining ALZE amount. |
+
+<a id="_disbursefrombudget-bytes32-address-uint256"></a>
+
+### _disburseFromBudget
+
+Internal helper validating budget window, remaining capacity, and treasury balance before transfer.
+
+```solidity
+function _disburseFromBudget(bytes32 budgetKey, address to, uint256 amount) internal;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| budgetKey | `bytes32` | Budget identifier key. |
+| to | `address` | Recipient address. |
+| amount | `uint256` | ALZE amount to transfer. |
+
+<a id="_recordcontribution-address-address-uint256"></a>
+
+### _recordContribution
+
+Internal helper pulling ALZE from `payer` and crediting `funder` on-chain.
+
+```solidity
+function _recordContribution(address payer, address funder, uint256 amount) internal;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| payer | `address` | Address supplying the ALZE tokens via transferFrom. |
+| funder | `address` | Address credited with the contribution. |
+| amount | `uint256` | ALZE amount contributed. |
+

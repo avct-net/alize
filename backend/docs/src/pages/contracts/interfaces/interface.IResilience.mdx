@@ -1,0 +1,982 @@
+---
+title: "IResilience"
+description: "Interface for ResilienceIndex maintaining distinct IRC (6 pillars) and ICE (4 pillars) scores, multi-country territorial accumulators, generosity bonus, and O(1) snapshots."
+---
+
+# IResilience
+
+**Title:** IResilience
+
+**Author:** Alize Chain
+
+Interface for ResilienceIndex maintaining distinct IRC (6 pillars) and ICE (4 pillars)
+        scores, multi-country territorial accumulators, generosity bonus, and O(1) snapshots.
+
+## Functions
+
+<a id="onmemberactivated-address-membertype-address-geolocation"></a>
+
+### onMemberActivated
+
+Registers a newly activated member as pending with initial score 5,000 BPS. Restricted to RECORDER_ROLE.
+
+```solidity
+function onMemberActivated(
+        address member,
+        MemberType mType,
+        address sponsor,
+        GeoLocation calldata location
+    ) external;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| member | `address` | Member address. |
+| mType | `MemberType` | MemberType of the member. |
+| sponsor | `address` | Sponsor address (address(0) if none). |
+| location | `GeoLocation` | Initial declared administrative location. |
+
+<a id="onmemberactivestatechanged-address-bool"></a>
+
+### onMemberActiveStateChanged
+
+Updates a member's active state tracking inside ResilienceIndex. Restricted to RECORDER_ROLE.
+
+```solidity
+function onMemberActiveStateChanged(address member, bool active) external;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| member | `address` | Member address. |
+| active | `bool` | New active status. |
+
+<a id="onmemberlocationchanged-address-geolocation-geolocation"></a>
+
+### onMemberLocationChanged
+
+Atomically transfers territorial stock counters on member relocation. Restricted to RECORDER_ROLE.
+
+```solidity
+function onMemberLocationChanged(
+        address member,
+        GeoLocation calldata oldLocation,
+        GeoLocation calldata newLocation
+    ) external;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| member | `address` | Member address. |
+| oldLocation | `GeoLocation` | Previous administrative location. |
+| newLocation | `GeoLocation` | New administrative location. |
+
+<a id="recordactivity-address-uint256-geolocation"></a>
+
+### recordActivity
+
+Records a validated service activity; first activity moves member into diversity counters. Restricted to RECORDER_ROLE.
+
+```solidity
+function recordActivity(address member, uint256 serviceId, GeoLocation calldata location) external;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| member | `address` | Member address. |
+| serviceId | `uint256` | Service identifier. |
+| location | `GeoLocation` | Territorial location of the activity. |
+
+<a id="recordrealization-address-bytes32-geolocation"></a>
+
+### recordRealization
+
+Records a unique completed realization at a territory. Restricted to RECORDER_ROLE.
+
+```solidity
+function recordRealization(address member, bytes32 realizationId, GeoLocation calldata location) external;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| member | `address` | Member address. |
+| realizationId | `bytes32` | Unique realization identifier. |
+| location | `GeoLocation` | Territorial location of the realization. |
+
+<a id="recordengagement-address-uint256-uint8-geolocation"></a>
+
+### recordEngagement
+
+Records a staking or delegation engagement signal. Restricted to RECORDER_ROLE.
+
+```solidity
+function recordEngagement(address member, uint256 amount, uint8 kind, GeoLocation calldata location) external;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| member | `address` | Member address. |
+| amount | `uint256` | Engaged ALZE amount. |
+| kind | `uint8` | Engagement kind constant. |
+| location | `GeoLocation` | Member accounting location. |
+
+<a id="recorddonation-address-address-uint256-uint256-geolocation-geolocation"></a>
+
+### recordDonation
+
+Records a delegated donation commitment for net generosity accounting. Restricted to RECORDER_ROLE.
+
+```solidity
+function recordDonation(
+        address patron,
+        address beneficiary,
+        uint256 donatedAmount,
+        uint256 totalAmount,
+        GeoLocation calldata patronLocation,
+        GeoLocation calldata beneficiaryLocation
+    ) external;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| patron | `address` | Supporting patron address. |
+| beneficiary | `address` | Supported beneficiary address. |
+| donatedAmount | `uint256` | Donated portion in ALZE. |
+| totalAmount | `uint256` | Total delegation amount in ALZE. |
+| patronLocation | `GeoLocation` | Patron accounting location. |
+| beneficiaryLocation | `GeoLocation` | Beneficiary accounting location. |
+
+<a id="recordcouponsupport-address-bytes32-uint256-uint8-geolocation"></a>
+
+### recordCouponSupport
+
+Records an IRC support coupon signal for a target/project. Restricted to RECORDER_ROLE.
+
+```solidity
+function recordCouponSupport(
+        address target,
+        bytes32 couponId,
+        uint256 amount,
+        uint8 targetKind,
+        GeoLocation calldata location
+    ) external;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| target | `address` | Member or project owner address. |
+| couponId | `bytes32` | Coupon identifier. |
+| amount | `uint256` | Supported ALZE amount. |
+| targetKind | `uint8` | Target kind (0 = member, 1 = project). |
+| location | `GeoLocation` | Captured IRC location. |
+
+<a id="recordcontribution-address-bytes32-uint256-uint8-geolocation"></a>
+
+### recordContribution
+
+Records an ICE ecosystem contribution signal. Restricted to RECORDER_ROLE.
+
+```solidity
+function recordContribution(
+        address contributor,
+        bytes32 contributionRef,
+        uint256 amount,
+        uint8 kind,
+        GeoLocation calldata location
+    ) external;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| contributor | `address` | Contributor address. |
+| contributionRef | `bytes32` | Reference hash (e.g. couponId). |
+| amount | `uint256` | Contribution ALZE amount. |
+| kind | `uint8` | Contribution kind constant. |
+| location | `GeoLocation` | Captured ICE location. |
+
+<a id="correctcouponsupport-address-bytes32-uint256-uint8-geolocation"></a>
+
+### correctCouponSupport
+
+Reverses an IRC coupon signal in the current period using original allocation location. Restricted to RECORDER_ROLE.
+
+```solidity
+function correctCouponSupport(
+        address target,
+        bytes32 couponId,
+        uint256 amount,
+        uint8 targetKind,
+        GeoLocation calldata location
+    ) external;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| target | `address` | Original target/owner address. |
+| couponId | `bytes32` | Coupon identifier. |
+| amount | `uint256` | Original supported ALZE amount. |
+| targetKind | `uint8` | Original target kind. |
+| location | `GeoLocation` | Original captured IRC location. |
+
+<a id="correctcontribution-address-bytes32-uint256-uint8-geolocation"></a>
+
+### correctContribution
+
+Reverses an ICE coupon contribution signal in the current period using original allocation location. Restricted to RECORDER_ROLE.
+
+```solidity
+function correctContribution(
+        address contributor,
+        bytes32 contributionRef,
+        uint256 amount,
+        uint8 kind,
+        GeoLocation calldata location
+    ) external;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| contributor | `address` | Original contributor address. |
+| contributionRef | `bytes32` | Original reference hash. |
+| amount | `uint256` | Original contribution ALZE amount. |
+| kind | `uint8` | Original contribution kind. |
+| location | `GeoLocation` | Original captured ICE location. |
+
+<a id="snapshot"></a>
+
+### snapshot
+
+Closes the current resilience period in O(1), sealing aggregates and formula version.
+
+```solidity
+function snapshot() external returns (uint256 snapshotId);
+```
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| snapshotId | `uint256` | Newly created immutable snapshot identifier. |
+
+<a id="getircscore-address"></a>
+
+### getIrcScore
+
+Returns the IRC score for `account` in basis points.
+
+```solidity
+function getIrcScore(address account) external view returns (uint256);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| account | `address` | Member address. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint256` | Score in BPS (0..10,000). |
+
+<a id="geticescore-address"></a>
+
+### getIceScore
+
+Returns the ICE score for `account` in basis points.
+
+```solidity
+function getIceScore(address account) external view returns (uint256);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| account | `address` | Member address. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint256` | Score in BPS (0..10,000). |
+
+<a id="getscore-address"></a>
+
+### getScore
+
+Compatibility alias returning the IRC score for `account`.
+
+```solidity
+function getScore(address account) external view returns (uint256);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| account | `address` | Member address. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint256` | IRC score in BPS. |
+
+<a id="getmultiplier-address"></a>
+
+### getMultiplier
+
+Returns the effective staking reward multiplier in BPS (base 10,000 + IRC/generosity adjustments).
+
+```solidity
+function getMultiplier(address account) external view returns (uint256);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| account | `address` | Member address. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint256` | Multiplier in BPS. |
+
+<a id="getgenerositybonusbps-address"></a>
+
+### getGenerosityBonusBps
+
+Returns the convex generosity bonus in BPS earned by `patron`.
+
+```solidity
+function getGenerosityBonusBps(address patron) external view returns (uint256);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| patron | `address` | Patron address. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint256` | Bonus in BPS. |
+
+<a id="getglobalircpillars"></a>
+
+### getGlobalIrcPillars
+
+Returns the current global IRC 6-pillar aggregates.
+
+```solidity
+function getGlobalIrcPillars() external view returns (uint256[6] memory);
+```
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint256[6]` | Array of 6 IRC pillar accumulator values. |
+
+<a id="getglobalicepillars"></a>
+
+### getGlobalIcePillars
+
+Returns the current global ICE 4-pillar aggregates.
+
+```solidity
+function getGlobalIcePillars() external view returns (uint256[4] memory);
+```
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint256[4]` | Array of 4 ICE pillar accumulator values. |
+
+<a id="getircgeopillars-uint256-bytes2-bytes3"></a>
+
+### getIrcGeoPillars
+
+Returns the IRC 6-pillar values for a territory in a closed snapshot.
+
+```solidity
+function getIrcGeoPillars(
+        uint256 snapshotId,
+        bytes2 countryCode,
+        bytes3 subdivisionCode
+    ) external view returns (uint256[6] memory);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| snapshotId | `uint256` | Snapshot identifier. |
+| countryCode | `bytes2` | ISO 3166-1 alpha-2 country code. |
+| subdivisionCode | `bytes3` | ISO 3166-2 local subdivision code. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint256[6]` | Array of 6 IRC pillar values. |
+
+<a id="geticegeopillars-uint256-bytes2-bytes3"></a>
+
+### getIceGeoPillars
+
+Returns the ICE 4-pillar values for a territory in a closed snapshot.
+
+```solidity
+function getIceGeoPillars(
+        uint256 snapshotId,
+        bytes2 countryCode,
+        bytes3 subdivisionCode
+    ) external view returns (uint256[4] memory);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| snapshotId | `uint256` | Snapshot identifier. |
+| countryCode | `bytes2` | ISO 3166-1 alpha-2 country code. |
+| subdivisionCode | `bytes3` | ISO 3166-2 local subdivision code. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint256[4]` | Array of 4 ICE pillar values. |
+
+<a id="getircgeoscore-uint256-bytes2-bytes3"></a>
+
+### getIrcGeoScore
+
+Returns the IRC territorial score for a closed snapshot using the snapshot's formula weights.
+
+```solidity
+function getIrcGeoScore(
+        uint256 snapshotId,
+        bytes2 countryCode,
+        bytes3 subdivisionCode
+    ) external view returns (uint256);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| snapshotId | `uint256` | Snapshot identifier. |
+| countryCode | `bytes2` | ISO 3166-1 alpha-2 country code. |
+| subdivisionCode | `bytes3` | ISO 3166-2 local subdivision code. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint256` | Territorial IRC score in BPS. |
+
+<a id="geticegeoscore-uint256-bytes2-bytes3"></a>
+
+### getIceGeoScore
+
+Returns the ICE territorial score for a closed snapshot using the snapshot's formula weights.
+
+```solidity
+function getIceGeoScore(
+        uint256 snapshotId,
+        bytes2 countryCode,
+        bytes3 subdivisionCode
+    ) external view returns (uint256);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| snapshotId | `uint256` | Snapshot identifier. |
+| countryCode | `bytes2` | ISO 3166-1 alpha-2 country code. |
+| subdivisionCode | `bytes3` | ISO 3166-2 local subdivision code. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint256` | Territorial ICE score in BPS. |
+
+<a id="getirccountryscore-uint256-bytes2"></a>
+
+### getIrcCountryScore
+
+Returns the national IRC score for a country in a closed snapshot.
+
+```solidity
+function getIrcCountryScore(uint256 snapshotId, bytes2 countryCode) external view returns (uint256);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| snapshotId | `uint256` | Snapshot identifier. |
+| countryCode | `bytes2` | ISO 3166-1 alpha-2 country code. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint256` | National IRC score in BPS. |
+
+<a id="geticecountryscore-uint256-bytes2"></a>
+
+### getIceCountryScore
+
+Returns the national ICE score for a country in a closed snapshot.
+
+```solidity
+function getIceCountryScore(uint256 snapshotId, bytes2 countryCode) external view returns (uint256);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| snapshotId | `uint256` | Snapshot identifier. |
+| countryCode | `bytes2` | ISO 3166-1 alpha-2 country code. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint256` | National ICE score in BPS. |
+
+<a id="getcurrentperiodid"></a>
+
+### getCurrentPeriodId
+
+Returns the current active period identifier (next snapshotId to be sealed).
+
+```solidity
+function getCurrentPeriodId() external view returns (uint256);
+```
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint256` | Current period identifier. |
+
+<a id="getsnapshotmeta-uint256"></a>
+
+### getSnapshotMeta
+
+Returns sealed metadata for a closed snapshot.
+
+```solidity
+function getSnapshotMeta(
+        uint256 snapshotId
+    )
+        external
+        view
+        returns (
+            uint64 timestamp,
+            uint32 formulaVersion,
+            uint256 totalRegistered,
+            uint256 totalCounted,
+            uint256 totalActivities,
+            uint256 totalRealizations
+        );
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| snapshotId | `uint256` | Snapshot identifier. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| timestamp | `uint64` | Snapshot creation timestamp. |
+| formulaVersion | `uint32` | Formula version active at snapshot creation. |
+| totalRegistered | `uint256` | Total registered members at snapshot creation. |
+| totalCounted | `uint256` | Total counted (active-with-activity) members at snapshot creation. |
+| totalActivities | `uint256` | Total activities recorded in the period. |
+| totalRealizations | `uint256` | Total realizations recorded in the period. |
+
+<a id="getgeostocks-bytes2-bytes3"></a>
+
+### getGeoStocks
+
+Returns current registered and counted member stocks for a subdivision.
+
+```solidity
+function getGeoStocks(
+        bytes2 countryCode,
+        bytes3 subdivisionCode
+    ) external view returns (uint256 registered, uint256 counted);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| countryCode | `bytes2` | ISO 3166-1 alpha-2 country code. |
+| subdivisionCode | `bytes3` | ISO 3166-2 local subdivision code. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| registered | `uint256` | Registered members in territory. |
+| counted | `uint256` | Members with >= 1 activity in territory. |
+
+<a id="getcountrystocks-bytes2"></a>
+
+### getCountryStocks
+
+Returns current registered and counted member stocks for a country.
+
+```solidity
+function getCountryStocks(bytes2 countryCode) external view returns (uint256 registered, uint256 counted);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| countryCode | `bytes2` | ISO 3166-1 alpha-2 country code. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| registered | `uint256` | Registered members in country. |
+| counted | `uint256` | Members with >= 1 activity in country. |
+
+<a id="iscountedmember-address"></a>
+
+### isCountedMember
+
+Returns whether `member` has completed at least one validated activity and entered diversity counters.
+
+```solidity
+function isCountedMember(address member) external view returns (bool);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| member | `address` | Member address. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `bool` | True if counted in diversity counters. |
+
+<a id="getnetdonationsof-address"></a>
+
+### getNetDonationsOf
+
+Returns net cumulative donations (given minus received, floored at 0) for `patron`.
+
+```solidity
+function getNetDonationsOf(address patron) external view returns (uint256);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| patron | `address` | Patron address. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint256` | Net donated ALZE amount. |
+
+## Events
+
+### MemberActivatedInIndex
+
+Emitted when a newly registered member enters the index in pending state.
+
+```solidity
+event MemberActivatedInIndex(
+        address indexed member,
+        MemberType indexed memberType,
+        address indexed sponsor,
+        bytes32 geoKey
+    );
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| member | `address` | Member address. |
+| memberType | `MemberType` | MemberType assigned. |
+| sponsor | `address` | Sponsor address (address(0) if none). |
+| geoKey | `bytes32` | Canonical territorial key. |
+
+### MemberLocationChangedInIndex
+
+Emitted when a member's territorial stock counters move atomically to a new location.
+
+```solidity
+event MemberLocationChangedInIndex(address indexed member, bytes32 indexed oldGeoKey, bytes32 indexed newGeoKey);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| member | `address` | Member address. |
+| oldGeoKey | `bytes32` | Previous canonical territorial key. |
+| newGeoKey | `bytes32` | New canonical territorial key. |
+
+### ActivityRecorded
+
+Emitted when a validated activity is recorded for a member.
+
+```solidity
+event ActivityRecorded(
+        address indexed member,
+        uint256 indexed serviceId,
+        bytes32 indexed geoKey,
+        bool firstActivity
+    );
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| member | `address` | Member address. |
+| serviceId | `uint256` | Service category identifier. |
+| geoKey | `bytes32` | Territorial key of the activity. |
+| firstActivity | `bool` | True if this transitioned the member from pending to counted. |
+
+### RealizationRecorded
+
+Emitted when a unique realization is recorded on-chain.
+
+```solidity
+event RealizationRecorded(address indexed member, bytes32 indexed realizationId, bytes32 indexed geoKey);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| member | `address` | Member address. |
+| realizationId | `bytes32` | Unique realization identifier. |
+| geoKey | `bytes32` | Territorial key of the realization. |
+
+### EngagementRecorded
+
+Emitted when a staking or delegation engagement signal is recorded.
+
+```solidity
+event EngagementRecorded(address indexed member, uint256 amount, uint8 kind, bytes32 indexed geoKey);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| member | `address` | Member address. |
+| amount | `uint256` | Engaged ALZE amount. |
+| kind | `uint8` | Engagement kind constant. |
+| geoKey | `bytes32` | Accounting territorial key of the member. |
+
+### DonationRecorded
+
+Emitted when a delegation donation commitment is recorded for generosity accounting.
+
+```solidity
+event DonationRecorded(
+        address indexed patron,
+        address indexed beneficiary,
+        uint256 donatedAmount,
+        uint256 totalAmount,
+        bytes32 patronGeoKey,
+        bytes32 beneficiaryGeoKey
+    );
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| patron | `address` | Supporting patron address. |
+| beneficiary | `address` | Supported beneficiary address. |
+| donatedAmount | `uint256` | Donated portion in ALZE. |
+| totalAmount | `uint256` | Total delegation amount in ALZE. |
+| patronGeoKey | `bytes32` | Patron territorial key. |
+| beneficiaryGeoKey | `bytes32` | Beneficiary territorial key. |
+
+### CouponSupportRecorded
+
+Emitted when a support coupon IRC signal is recorded for a target or project.
+
+```solidity
+event CouponSupportRecorded(
+        address indexed target,
+        bytes32 indexed couponId,
+        uint256 amount,
+        uint8 targetKind,
+        bytes32 indexed geoKey
+    );
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| target | `address` | Member or project owner address. |
+| couponId | `bytes32` | Unique coupon identifier. |
+| amount | `uint256` | Direct + boost ALZE amount. |
+| targetKind | `uint8` | Target kind (0 = member, 1 = project). |
+| geoKey | `bytes32` | Captured IRC territorial key. |
+
+### ContributionRecorded
+
+Emitted when an ecosystem contribution ICE signal is recorded.
+
+```solidity
+event ContributionRecorded(
+        address indexed contributor,
+        bytes32 indexed contributionRef,
+        uint256 amount,
+        uint8 kind,
+        bytes32 indexed geoKey
+    );
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| contributor | `address` | Contributor address. |
+| contributionRef | `bytes32` | Reference hash (e.g. couponId). |
+| amount | `uint256` | Contribution ALZE amount. |
+| kind | `uint8` | Contribution kind constant. |
+| geoKey | `bytes32` | Captured ICE territorial key. |
+
+### CouponImpactCorrected
+
+Emitted when a coupon's IRC or ICE territorial impact is reversed/corrected.
+
+```solidity
+event CouponImpactCorrected(
+        address indexed account,
+        bytes32 indexed couponId,
+        bool isIrc,
+        bytes32 indexed geoKey
+    );
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| account | `address` | Target or contributor address. |
+| couponId | `bytes32` | Coupon identifier. |
+| isIrc | `bool` | True if IRC adjustment, false if ICE adjustment. |
+| geoKey | `bytes32` | Original territorial key captured at allocation. |
+
+### SnapshotCreated
+
+Emitted when a period snapshot closes and seals IRC/ICE aggregates.
+
+```solidity
+event SnapshotCreated(uint256 indexed snapshotId, uint64 timestamp, uint32 formulaVersion);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| snapshotId | `uint256` | Closed snapshot identifier. |
+| timestamp | `uint64` | Block timestamp of snapshot creation. |
+| formulaVersion | `uint32` | Active scoring formula version. |
+
+### IrcWeightsUpdated
+
+Emitted when IRC pillar weights are updated.
+
+```solidity
+event IrcWeightsUpdated(uint16[6] weights);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| weights | `uint16[6]` | New 6-pillar weights in BPS. |
+
+### IceWeightsUpdated
+
+Emitted when ICE pillar weights are updated.
+
+```solidity
+event IceWeightsUpdated(uint16[4] weights);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| weights | `uint16[4]` | New 4-pillar weights in BPS. |
+
+### GenerosityParamsUpdated
+
+Emitted when generosity bonus parameters are updated.
+
+```solidity
+event GenerosityParamsUpdated(uint256 factorK, uint16 bonusCapBps, uint16 maxBeneficiaryShareBps);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| factorK | `uint256` | Convex scaling factor K (in BPS). |
+| bonusCapBps | `uint16` | Maximum generosity bonus cap (in BPS). |
+| maxBeneficiaryShareBps | `uint16` | Maximum single-beneficiary share counted toward net donations (in BPS). |
+

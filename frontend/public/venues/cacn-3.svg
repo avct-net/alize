@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" fill="none">
+  <rect width="800" height="450" fill="#F8FAFC"/>
+  <rect x="0" y="335" width="800" height="115" fill="#E2E8F0"/>
+  <rect x="90" y="80" width="620" height="215" rx="6" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="2"/>
+  <line x1="295" y1="80" x2="295" y2="295" stroke="#E2E8F0" stroke-width="2"/>
+  <line x1="505" y1="80" x2="505" y2="295" stroke="#E2E8F0" stroke-width="2"/>
+  <rect x="135" y="125" width="115" height="125" fill="#0F172A" opacity="0.85"/>
+  <rect x="345" y="115" width="115" height="145" fill="#3B82F6" opacity="0.25"/>
+  <rect x="555" y="135" width="110" height="110" fill="#94A3B8" opacity="0.45"/>
+  <text x="40" y="420" font-family="system-ui, sans-serif" font-size="14" fill="#64748B" letter-spacing="1">CACN — ESPACE RÉSIDENCE</text>
+</svg>

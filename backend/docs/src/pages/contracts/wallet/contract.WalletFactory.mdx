@@ -1,0 +1,190 @@
+---
+title: "WalletFactory"
+description: "Deterministic EIP-1167 minimal proxy factory for AlizeWallet clones and central spender whitelist."
+---
+
+# WalletFactory
+
+**Inherits:** AccessControl, [IWalletFactory](/contracts/interfaces/interface.IWalletFactory)
+
+**Title:** WalletFactory
+
+**Author:** Alize Chain
+
+Deterministic EIP-1167 minimal proxy factory for AlizeWallet clones and central spender whitelist.
+
+<i>
+
+Ensures clone deployment and initialization occur atomically in a single transaction to prevent front-running.
+
+</i>
+
+## Constants
+
+### implementation
+
+Master AlizeWallet implementation address used for EIP-1167 cloning.
+
+```solidity
+address public immutable implementation;
+```
+
+### alzeToken
+
+Immutable ALZE token contract address passed to each new wallet clone.
+
+```solidity
+address public immutable alzeToken;
+```
+
+## State Variables
+
+### _wallets
+
+<i>
+
+Mapping from member owner EOA to their deployed AlizeWallet clone.
+
+</i>
+
+```solidity
+mapping(address owner => address wallet) private _wallets;
+```
+
+### _whitelistedSpenders
+
+<i>
+
+Central whitelist of spenders that AlizeWallet clones are permitted to approve.
+
+</i>
+
+```solidity
+mapping(address spender => bool allowed) private _whitelistedSpenders;
+```
+
+## Functions
+
+<a id="constructor-address-address-address"></a>
+
+### constructor
+
+Initializes the factory with master implementation, ALZE token, and admin multisig.
+
+```solidity
+constructor(address implementation_, address alzeToken_, address admin);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| implementation_ | `address` | Address of the deployed AlizeWallet master implementation. |
+| alzeToken_ | `address` | Address of the ALZE token contract. |
+| admin | `address` | Address receiving `DEFAULT_ADMIN_ROLE`. |
+
+<a id="createwallet-address"></a>
+
+### createWallet
+
+Atomically clones and initializes an AlizeWallet for `owner`.
+
+```solidity
+function createWallet(address owner) external returns (address wallet);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| owner | `address` | Member EOA that will own the newly created wallet. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| wallet | `address` | Address of the deployed and initialized AlizeWallet clone. |
+
+<a id="setspenderwhitelisted-address-bool"></a>
+
+### setSpenderWhitelisted
+
+Updates whether `spender` is whitelisted for `approveSpender` calls from all wallets.
+
+```solidity
+function setSpenderWhitelisted(address spender, bool allowed) external onlyRole(DEFAULT_ADMIN_ROLE);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| spender | `address` | Target spender contract address. |
+| allowed | `bool` | True to allow, false to disallow. |
+
+<a id="isspenderwhitelisted-address"></a>
+
+### isSpenderWhitelisted
+
+Checks whether a spender is currently whitelisted.
+
+```solidity
+function isSpenderWhitelisted(address spender) external view returns (bool);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| spender | `address` | Target spender address. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `bool` | True if whitelisted. |
+
+<a id="walletof-address"></a>
+
+### walletOf
+
+Returns the wallet address deployed for a given owner.
+
+```solidity
+function walletOf(address owner) external view returns (address);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| owner | `address` | Member EOA address. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `address` | Wallet address (address(0) if none). |
+
+<a id="predictwalletaddress-address"></a>
+
+### predictWalletAddress
+
+Predicts the deterministic EIP-1167 wallet address for `owner`.
+
+```solidity
+function predictWalletAddress(address owner) external view returns (address);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| owner | `address` | Target member EOA address. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `address` | Predicted clone address. |
+

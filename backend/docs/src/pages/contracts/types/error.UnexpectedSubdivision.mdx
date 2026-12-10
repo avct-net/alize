@@ -1,0 +1,20 @@
+---
+title: "UnexpectedSubdivision"
+description: "Thrown when a non-empty subdivision is provided for a country that does not accept subdivisions."
+---
+
+# UnexpectedSubdivision
+
+Thrown when a non-empty subdivision is provided for a country that does not accept subdivisions.
+
+```solidity
+error UnexpectedSubdivision(bytes2 countryCode, bytes3 subdivisionCode);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| countryCode | `bytes2` | ISO 3166-1 alpha-2 country code. |
+| subdivisionCode | `bytes3` | Unexpected subdivision code. |
+

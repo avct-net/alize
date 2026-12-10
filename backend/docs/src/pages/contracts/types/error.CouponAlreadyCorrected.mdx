@@ -1,0 +1,19 @@
+---
+title: "CouponAlreadyCorrected"
+description: "Thrown when attempting to refund/cancel a coupon whose impact was already corrected."
+---
+
+# CouponAlreadyCorrected
+
+Thrown when attempting to refund/cancel a coupon whose impact was already corrected.
+
+```solidity
+error CouponAlreadyCorrected(bytes32 couponId);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| couponId | `bytes32` | Coupon identifier. |
+

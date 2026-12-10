@@ -1,0 +1,20 @@
+---
+title: "UnsupportedSubdivision"
+description: "Thrown when a subdivision code is invalid, non-normalized, or not enabled for the country."
+---
+
+# UnsupportedSubdivision
+
+Thrown when a subdivision code is invalid, non-normalized, or not enabled for the country.
+
+```solidity
+error UnsupportedSubdivision(bytes2 countryCode, bytes3 subdivisionCode);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| countryCode | `bytes2` | ISO 3166-1 alpha-2 country code. |
+| subdivisionCode | `bytes3` | ISO 3166-2 local subdivision code. |
+

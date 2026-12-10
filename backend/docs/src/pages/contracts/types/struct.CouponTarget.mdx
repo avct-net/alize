@@ -1,0 +1,25 @@
+---
+title: "CouponTarget"
+description: "Target descriptor for a support coupon (either a member or a project)."
+---
+
+# CouponTarget
+
+Target descriptor for a support coupon (either a member or a project).
+
+```solidity
+struct CouponTarget {
+    CouponTargetKind kind;
+    address member;
+    bytes32 projectId;
+}
+```
+
+**Properties**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| kind | `CouponTargetKind` |  |
+| member | `address` |  |
+| projectId | `bytes32` |  |
+

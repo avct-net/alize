@@ -1,0 +1,46 @@
+---
+title: "MemberProfile"
+description: "Core member profile stored in MembershipRegistry, tightly packed into exactly 3 EVM storage slots."
+---
+
+# MemberProfile
+
+Core member profile stored in MembershipRegistry, tightly packed into exactly 3 EVM storage slots.
+
+<i>
+
+Slot 0: memberType (1) + status (1) + isActive (1) + registeredAt (8) + lastRenewedAt (8)
+     + countryCode (2, offset 19) + subdivisionCode (3, offset 21) = 24 bytes.
+     Slot 1: wallet (20 bytes).
+     Slot 2: cardId (32 bytes).
+
+</i>
+
+```solidity
+struct MemberProfile {
+    MemberType memberType;
+    MemberStatus status;
+    bool isActive;
+    uint64 registeredAt;
+    uint64 lastRenewedAt;
+    bytes2 countryCode;
+    bytes3 subdivisionCode;
+    address wallet;
+    uint256 cardId;
+}
+```
+
+**Properties**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| memberType | `MemberType` |  |
+| status | `MemberStatus` |  |
+| isActive | `bool` |  |
+| registeredAt | `uint64` |  |
+| lastRenewedAt | `uint64` |  |
+| countryCode | `bytes2` |  |
+| subdivisionCode | `bytes3` |  |
+| wallet | `address` |  |
+| cardId | `uint256` |  |
+

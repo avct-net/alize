@@ -1,0 +1,25 @@
+{
+  "id": "card-14",
+  "address": "0x2546BcD3c84621e976D8185a91A922aE77ECEc30",
+  "cardId": "14",
+  "memberType": 3,
+  "name": "Collectif Garonne Curatorial",
+  "sigle": "CGC",
+  "countryCode": "FR",
+  "departmentCode": "33",
+  "departmentName": "Gironde",
+  "regionName": "Nouvelle-Aquitaine",
+  "postalCode": "33000",
+  "communeName": "Bordeaux",
+  "coordinates": [
+    -0.5792,
+    44.8378
+  ],
+  "images": [
+    "/venues/raco-2.svg"
+  ],
+  "description": "Plateforme de commissariat d'exposition et de recherche territoriale en Nouvelle-Aquitaine (adhésion > 30 jours).",
+  "isBoostable": false,
+  "isActive": true,
+  "createdAt": "2026-10-25T11:15:00.000Z"
+}

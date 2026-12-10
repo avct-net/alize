@@ -1,0 +1,55 @@
+---
+title: "IAlizeToken"
+description: "Interface for the bounded-supply ALZE governance and utility token."
+---
+
+# IAlizeToken
+
+**Inherits:** IERC20, IERC20Permit
+
+**Title:** IAlizeToken
+
+**Author:** Alize Chain
+
+Interface for the bounded-supply ALZE governance and utility token.
+
+<i>
+
+Extends IERC20 and IERC20Permit and exposes timestamp-based voting clock metadata for Phase 2 governance.
+
+</i>
+
+## Functions
+
+<a id="clock"></a>
+
+### clock
+
+Returns the current voting clock timestamp.
+
+```solidity
+function clock() external view returns (uint48);
+```
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint48` | Current block timestamp as a uint48. |
+
+<a id="clock_mode"></a>
+
+### CLOCK_MODE
+
+Returns the ERC-6372 clock mode descriptor (`mode=timestamp`).
+
+```solidity
+function CLOCK_MODE() external view returns (string memory);
+```
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `string` | Clock mode string. |
+

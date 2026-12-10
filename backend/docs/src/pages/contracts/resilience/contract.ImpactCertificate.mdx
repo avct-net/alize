@@ -1,0 +1,223 @@
+---
+title: "ImpactCertificate"
+description: "Soulbound ERC-721 certificates verifying on-chain treasury contributions against sealed IRC/ICE snapshots."
+---
+
+# ImpactCertificate
+
+**Inherits:** ERC721, ERC721URIStorage, AccessControl, [IImpactCertificate](/contracts/interfaces/interface.IImpactCertificate)
+
+**Title:** ImpactCertificate
+
+**Author:** Alize Chain
+
+Soulbound ERC-721 certificates verifying on-chain treasury contributions against sealed IRC/ICE snapshots.
+
+<i>
+
+Non-transferable SBT; minting cross-checks both `AlizeTreasury` cumulative contributions and `ResilienceIndex` snapshots.
+
+</i>
+
+## Constants
+
+### resilienceIndex
+
+ResilienceIndex contract providing sealed IRC/ICE snapshot metrics.
+
+```solidity
+IResilience public immutable resilienceIndex;
+```
+
+### treasury
+
+AlizeTreasury contract providing verified cumulative funder contributions.
+
+```solidity
+IAlizeTreasury public immutable treasury;
+```
+
+## State Variables
+
+### _nextCertificateId
+
+<i>
+
+Incremental token identifier starting at 1.
+
+</i>
+
+```solidity
+uint256 private _nextCertificateId = 1;
+```
+
+### _certificates
+
+<i>
+
+Certificate metadata indexed by token ID.
+
+</i>
+
+```solidity
+mapping(uint256 certificateId => CertificateData data) private _certificates;
+```
+
+### _certifiedAmounts
+
+<i>
+
+Cumulative ALZE already certified per funder to allow incremental certifications without double counting.
+
+</i>
+
+```solidity
+mapping(address funder => uint256 certifiedAmount) private _certifiedAmounts;
+```
+
+## Functions
+
+<a id="constructor-address-address-address"></a>
+
+### constructor
+
+Initializes the ImpactCertificate SBT contract.
+
+```solidity
+constructor(
+        address resilienceIndex_,
+        address treasury_,
+        address admin
+    ) ERC721("Alize Impact Certificate", "ALZECERT");
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| resilienceIndex_ | `address` | ResilienceIndex contract address. |
+| treasury_ | `address` | AlizeTreasury contract address. |
+| admin | `address` | Address granted `DEFAULT_ADMIN_ROLE` and `MODERATOR_ROLE`. |
+
+<a id="mintcertificate-address-uint256-uint256-string"></a>
+
+### mintCertificate
+
+Mints a Soulbound ImpactCertificate tied to a verified contribution and closed snapshot.
+
+```solidity
+function mintCertificate(
+        address funder,
+        uint256 contributionAmount,
+        uint256 snapshotId,
+        string calldata uri
+    ) external onlyRole(MODERATOR_ROLE) returns (uint256 certificateId);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| funder | `address` | Funder address recorded in AlizeTreasury. |
+| contributionAmount | `uint256` | Declared contribution amount matching Treasury records. |
+| snapshotId | `uint256` | Sealed snapshot identifier in ResilienceIndex. |
+| uri | `string` | Metadata URI describing the attestation. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| certificateId | `uint256` | Newly minted certificate token ID. |
+
+<a id="getcertificate-uint256"></a>
+
+### getCertificate
+
+Returns certificate details for `certificateId`.
+
+```solidity
+function getCertificate(uint256 certificateId) external view returns (CertificateData memory);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| certificateId | `uint256` | Certificate token ID. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `CertificateData` | CertificateData struct. |
+
+<a id="tokenuri-uint256"></a>
+
+### tokenURI
+
+Returns the token metadata URI for `tokenId`.
+
+```solidity
+function tokenURI(uint256 tokenId) public view override(ERC721, ERC721URIStorage) returns (string memory);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| tokenId | `uint256` | Certificate token identifier. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `string` | Metadata URI string. |
+
+<a id="supportsinterface-bytes4"></a>
+
+### supportsInterface
+
+Returns true if `interfaceId` is supported by ERC721, ERC721URIStorage, or AccessControl.
+
+```solidity
+function supportsInterface(
+        bytes4 interfaceId
+    ) public view override(ERC721, ERC721URIStorage, AccessControl) returns (bool);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| interfaceId | `bytes4` | ERC-165 interface identifier. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `bool` | True if supported. |
+
+<a id="_update-address-uint256-address"></a>
+
+### _update
+
+Enforces Soulbound non-transferability: reverts any user-to-user transfer.
+
+```solidity
+function _update(address to, uint256 tokenId, address auth) internal override returns (address);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| to | `address` | Destination address. |
+| tokenId | `uint256` | Certificate token identifier. |
+| auth | `address` | Authorized operator address. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `address` | Previous owner address. |
+

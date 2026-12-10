@@ -1,0 +1,24 @@
+{
+  "id": "card-789",
+  "address": "0x8626f6940E2eb28930eFb4CeF49B2d1F2C9C1199",
+  "cardId": "789",
+  "memberType": 6,
+  "name": "Vincent",
+  "sigle": "AVCT",
+  "countryCode": "FR",
+  "departmentCode": "30",
+  "departmentName": "Gard",
+  "regionName": "Occitanie",
+  "postalCode": "30610",
+  "communeName": "Sauve",
+  "coordinates": [
+    3.9626,
+    43.9354
+  ],
+  "images": [
+    "/venues/cacn-1.svg"
+  ],
+  "description": "",
+  "isBoostable": false,
+  "createdAt": "2026-12-04T16:17:03.340Z"
+}

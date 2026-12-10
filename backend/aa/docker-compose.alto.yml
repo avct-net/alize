@@ -1,0 +1,29 @@
+services:
+  # Pimlico Alto ERC-4337 v0.7 Bundler pour L1 Avalanche (minBaseFee = 1 wei)
+  # Lancer avec :
+  #   ALIZE_RPC_URL=https://ton-l1-rpc/rpc \
+  #   ENTRYPOINT_V07=0x... \
+  #   ALTO_EXECUTOR_PRIVATE_KEYS=0x... \
+  #   ALTO_UTILITY_PRIVATE_KEY=0x... \
+  #   docker compose -f aa/docker-compose.alto.yml up -d
+  alto-bundler:
+    image: ghcr.io/pimlicolabs/alto:latest
+    container_name: alize-alto-bundler
+    restart: unless-stopped
+    ports:
+      - "4337:4337"
+    command:
+      - "--rpc-url=${ALIZE_RPC_URL}"
+      - "--entrypoints=${ENTRYPOINT_V07:-0x0000000071727De22E5E9d8BAf0edAc6f37da032}"
+      - "--executor-private-keys=${ALTO_EXECUTOR_PRIVATE_KEYS}"
+      - "--utility-private-key=${ALTO_UTILITY_PRIVATE_KEY}"
+      - "--min-balance=0.001"
+      - "--port=4337"
+      - "--safe-mode=false"
+      - "--log-level=info"
+      - "--deploy-simulations-contract=true"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:4337/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5

@@ -1,0 +1,314 @@
+---
+title: "IAlizeWallet"
+description: "Interface for minimal EIP-1167 sovereign member vaults holding personal ALZE funds."
+---
+
+# IAlizeWallet
+
+**Title:** IAlizeWallet
+
+**Author:** Alize Chain
+
+Interface for minimal EIP-1167 sovereign member vaults holding personal ALZE funds.
+
+<i>
+
+Funds held outside active probation remain unconditionally withdrawable regardless of member suspension.
+
+</i>
+
+## Functions
+
+<a id="initialize-address-address-address"></a>
+
+### initialize
+
+Initializes the EIP-1167 clone atomically upon deployment.
+
+```solidity
+function initialize(address owner_, address factory_, address alzeToken_) external;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| owner_ | `address` | Sovereign member address owning the wallet. |
+| factory_ | `address` | Address of the WalletFactory maintaining the spender whitelist. |
+| alzeToken_ | `address` | Address of the ALZE token contract. |
+
+<a id="send-address-uint256"></a>
+
+### send
+
+Sends unlocked ALZE to a recipient. Unconditionally callable by owner even if suspended.
+
+```solidity
+function send(address to, uint256 amount) external;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| to | `address` | Recipient address. |
+| amount | `uint256` | Amount of ALZE to send. |
+
+<a id="deposit-uint256"></a>
+
+### deposit
+
+Deposits ALZE into the wallet from `msg.sender`.
+
+```solidity
+function deposit(uint256 amount) external;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| amount | `uint256` | Amount of ALZE to transfer into the wallet. |
+
+<a id="payservice-address-uint256"></a>
+
+### payService
+
+Pays a service recipient from unlocked ALZE balance.
+
+```solidity
+function payService(address recipient, uint256 amount) external;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| recipient | `address` | Service provider or venue address. |
+| amount | `uint256` | Amount of ALZE to pay. |
+
+<a id="approvespender-address-address-uint256"></a>
+
+### approveSpender
+
+Approves a whitelisted spender (e.g. AlizeStaking) to pull tokens from the wallet.
+
+```solidity
+function approveSpender(address token, address spender, uint256 amount) external;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| token | `address` | ERC-20 token address. |
+| spender | `address` | Target spender address (must be whitelisted in WalletFactory). |
+| amount | `uint256` | Allowance amount. |
+
+<a id="lockfunds-uint256-uint64"></a>
+
+### lockFunds
+
+Locks probation funds until `unlockTimestamp_`. Restricted to REGISTRY_ROLE via factory/registry.
+
+```solidity
+function lockFunds(uint256 amount, uint64 unlockTimestamp_) external;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| amount | `uint256` | Amount of ALZE to lock in probation. |
+| unlockTimestamp_ | `uint64` | Unix timestamp when probation ends. |
+
+<a id="owner"></a>
+
+### owner
+
+Returns the sovereign owner address of the wallet.
+
+```solidity
+function owner() external view returns (address);
+```
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `address` | Wallet owner EOA. |
+
+<a id="factory"></a>
+
+### factory
+
+Returns the WalletFactory address associated with this wallet.
+
+```solidity
+function factory() external view returns (address);
+```
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `address` | Factory contract address. |
+
+<a id="alzetoken"></a>
+
+### alzeToken
+
+Returns the ALZE token address associated with this wallet.
+
+```solidity
+function alzeToken() external view returns (address);
+```
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `address` | ALZE token contract address. |
+
+<a id="lockedbalance"></a>
+
+### lockedBalance
+
+Returns the amount of ALZE currently locked in probation (0 once expired).
+
+```solidity
+function lockedBalance() external view returns (uint256);
+```
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint256` | Locked ALZE amount. |
+
+<a id="unlockedbalance"></a>
+
+### unlockedBalance
+
+Returns the amount of ALZE currently unlocked and freely withdrawable.
+
+```solidity
+function unlockedBalance() external view returns (uint256);
+```
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint256` | Unlocked ALZE amount. |
+
+<a id="unlocktimestamp"></a>
+
+### unlockTimestamp
+
+Returns the probation unlock timestamp.
+
+```solidity
+function unlockTimestamp() external view returns (uint64);
+```
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint64` | Unix timestamp when probation expires. |
+
+## Events
+
+### WalletInitialized
+
+Emitted when a cloned wallet is initialized.
+
+```solidity
+event WalletInitialized(address indexed owner, address indexed factory, address indexed alzeToken);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| owner | `address` | Sovereign owner EOA of the wallet. |
+| factory | `address` | Address of the deploying WalletFactory. |
+| alzeToken | `address` | Address of the ALZE token contract. |
+
+### FundsSent
+
+Emitted when the owner transfers unlocked ALZE directly out of the wallet.
+
+```solidity
+event FundsSent(address indexed to, uint256 amount);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| to | `address` | Recipient address. |
+| amount | `uint256` | Amount of ALZE transferred. |
+
+### FundsDeposited
+
+Emitted when ALZE tokens are deposited into the wallet.
+
+```solidity
+event FundsDeposited(address indexed from, uint256 amount);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| from | `address` | Depositor address. |
+| amount | `uint256` | Amount of ALZE deposited. |
+
+### ServicePaid
+
+Emitted when the owner pays a service provider using unlocked ALZE.
+
+```solidity
+event ServicePaid(address indexed recipient, uint256 amount);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| recipient | `address` | Service recipient address. |
+| amount | `uint256` | Amount of ALZE paid. |
+
+### SpenderApproved
+
+Emitted when the owner approves a whitelisted spender on an ERC-20 token.
+
+```solidity
+event SpenderApproved(address indexed token, address indexed spender, uint256 amount);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| token | `address` | Token address approved. |
+| spender | `address` | Whitelisted spender address. |
+| amount | `uint256` | Allowance amount granted. |
+
+### ProbationFundsLocked
+
+Emitted when registration share funds are locked for the probation period.
+
+```solidity
+event ProbationFundsLocked(uint256 amount, uint64 unlockTimestamp);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| amount | `uint256` | Amount locked in probation. |
+| unlockTimestamp | `uint64` | Timestamp after which locked funds become withdrawable. |
+

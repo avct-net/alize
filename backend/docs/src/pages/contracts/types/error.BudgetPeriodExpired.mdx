@@ -1,0 +1,20 @@
+---
+title: "BudgetPeriodExpired"
+description: "Thrown when a budget disbursement occurs outside its active [periodStart, periodEnd] window."
+---
+
+# BudgetPeriodExpired
+
+Thrown when a budget disbursement occurs outside its active [periodStart, periodEnd] window.
+
+```solidity
+error BudgetPeriodExpired(bytes32 budgetKey, uint64 periodEnd);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| budgetKey | `bytes32` | Budget envelope identifier. |
+| periodEnd | `uint64` | Configured end timestamp of the budget period. |
+

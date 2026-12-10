@@ -1,0 +1,20 @@
+---
+title: "InsufficientStakedBalance"
+description: "Thrown when unstaking more than the caller's own staked balance."
+---
+
+# InsufficientStakedBalance
+
+Thrown when unstaking more than the caller's own staked balance.
+
+```solidity
+error InsufficientStakedBalance(uint256 staked, uint256 requested);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| staked | `uint256` | Available own staked balance. |
+| requested | `uint256` | Requested unstake amount. |
+

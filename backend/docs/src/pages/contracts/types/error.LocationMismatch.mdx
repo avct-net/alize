@@ -1,0 +1,20 @@
+---
+title: "LocationMismatch"
+description: "Thrown when an action location fails to match the venue's registered location."
+---
+
+# LocationMismatch
+
+Thrown when an action location fails to match the venue's registered location.
+
+```solidity
+error LocationMismatch(bytes32 expected, bytes32 provided);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| expected | `bytes32` | Expected location geoKey. |
+| provided | `bytes32` | Provided location geoKey. |
+

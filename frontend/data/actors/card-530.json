@@ -1,0 +1,25 @@
+{
+  "id": "card-530",
+  "address": "0xc7Fe2947C8a2cE85643d76925f318f719cF16381",
+  "cardId": "530",
+  "memberType": 6,
+  "name": "LUDO75",
+  "sigle": "LUDO75",
+  "countryCode": "FR",
+  "departmentCode": "75",
+  "departmentName": "Paris",
+  "regionName": "Île-de-France",
+  "postalCode": "75018",
+  "communeName": "Paris",
+  "coordinates": [
+    2.347,
+    48.8589
+  ],
+  "images": [
+    "/api/uploads/profile/profile-1796927641230-a25171a232e9.png"
+  ],
+  "description": "",
+  "isBoostable": false,
+  "isActive": true,
+  "createdAt": "2026-12-10T18:34:41.763Z"
+}

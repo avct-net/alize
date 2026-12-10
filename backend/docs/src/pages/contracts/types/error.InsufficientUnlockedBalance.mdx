@@ -1,0 +1,20 @@
+---
+title: "InsufficientUnlockedBalance"
+description: "Thrown when a transfer or payment exceeds the wallet's unlocked balance."
+---
+
+# InsufficientUnlockedBalance
+
+Thrown when a transfer or payment exceeds the wallet's unlocked balance.
+
+```solidity
+error InsufficientUnlockedBalance(uint256 available, uint256 requested);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| available | `uint256` | Currently unlocked ALZE balance. |
+| requested | `uint256` | Requested transfer amount. |
+

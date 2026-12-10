@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" fill="none">
+  <rect width="800" height="450" fill="#F4F4F5"/>
+  <rect x="0" y="340" width="800" height="110" fill="#E4E4E7"/>
+  <rect x="160" y="110" width="480" height="185" fill="#FFFFFF" stroke="#D4D4D8" stroke-width="2"/>
+  <path d="M210 250 L290 155 L370 230 L470 140 L590 250 Z" fill="#18181B" opacity="0.14"/>
+  <circle cx="530" cy="165" r="22" fill="#18181B" opacity="0.75"/>
+  <text x="40" y="420" font-family="system-ui, sans-serif" font-size="14" fill="#71717A" letter-spacing="1">CACN — MÉDIATION &amp; ÉDITIONS</text>
+</svg>

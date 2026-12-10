@@ -1,0 +1,29 @@
+---
+title: "DelegationPosition"
+description: "Delegated staking position between a patron and a beneficiary."
+---
+
+# DelegationPosition
+
+Delegated staking position between a patron and a beneficiary.
+
+```solidity
+struct DelegationPosition {
+    uint256 retainedAmount;
+    uint256 donatedAmount;
+    uint16 lastDonationShareBps;
+    uint64 lockEnd;
+    bool exists;
+}
+```
+
+**Properties**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| retainedAmount | `uint256` |  |
+| donatedAmount | `uint256` |  |
+| lastDonationShareBps | `uint16` |  |
+| lockEnd | `uint64` |  |
+| exists | `bool` |  |
+

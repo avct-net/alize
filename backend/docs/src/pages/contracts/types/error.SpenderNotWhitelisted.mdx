@@ -1,0 +1,19 @@
+---
+title: "SpenderNotWhitelisted"
+description: "Thrown when a wallet attempts to approve a spender not whitelisted in WalletFactory."
+---
+
+# SpenderNotWhitelisted
+
+Thrown when a wallet attempts to approve a spender not whitelisted in WalletFactory.
+
+```solidity
+error SpenderNotWhitelisted(address spender);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| spender | `address` | Spender address denied by whitelist. |
+

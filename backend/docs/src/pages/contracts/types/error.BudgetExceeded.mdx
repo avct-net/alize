@@ -1,0 +1,21 @@
+---
+title: "BudgetExceeded"
+description: "Thrown when a budget disbursement exceeds the remaining allocated budget."
+---
+
+# BudgetExceeded
+
+Thrown when a budget disbursement exceeds the remaining allocated budget.
+
+```solidity
+error BudgetExceeded(bytes32 budgetKey, uint256 requested, uint256 remaining);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| budgetKey | `bytes32` | Budget envelope identifier. |
+| requested | `uint256` | Requested ALZE amount. |
+| remaining | `uint256` | Remaining ALZE amount in the budget. |
+

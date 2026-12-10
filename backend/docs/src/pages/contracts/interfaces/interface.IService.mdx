@@ -1,0 +1,255 @@
+---
+title: "IService"
+description: "Interface for ActionValidator handling EIP-712 QR code service validations and realizations."
+---
+
+# IService
+
+**Title:** IService
+
+**Author:** Alize Chain
+
+Interface for ActionValidator handling EIP-712 QR code service validations and realizations.
+
+## Functions
+
+<a id="validateaction-accessrequest-bytes"></a>
+
+### validateAction
+
+Validates a member's EIP-712 QR AccessRequest (ECDSA or ERC-1271), transfers rewards from reserve, and records IRC activity.
+
+```solidity
+function validateAction(AccessRequest calldata request, bytes calldata signature) external;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| request | `AccessRequest` | AccessRequest struct signed by the member. |
+| signature | `bytes` | EIP-712 / ERC-1271 signature bytes. |
+
+<a id="recordrealization-address-bytes32-geolocation"></a>
+
+### recordRealization
+
+Records a unique completed cultural realization on-chain. Restricted to MODERATOR_ROLE.
+
+```solidity
+function recordRealization(address member, bytes32 realizationId, GeoLocation calldata location) external;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| member | `address` | Member address credited with the realization. |
+| realizationId | `bytes32` | Unique realization identifier. |
+| location | `GeoLocation` | Territorial location where the realization took place. |
+
+<a id="fundrewardreserve-uint256"></a>
+
+### fundRewardReserve
+
+Transfers ALZE into the ActionValidator service reward reserve.
+
+```solidity
+function fundRewardReserve(uint256 amount) external;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| amount | `uint256` | ALZE amount to deposit into reserve. |
+
+<a id="setservicerewardconfig-uint256-uint256-uint256-uint256"></a>
+
+### setServiceRewardConfig
+
+Configures reward amounts per validated action for `serviceId`. Restricted to DEFAULT_ADMIN_ROLE.
+
+```solidity
+function setServiceRewardConfig(
+        uint256 serviceId,
+        uint256 memberReward,
+        uint256 venueReward,
+        uint256 foundationReward
+    ) external;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| serviceId | `uint256` | Service identifier. |
+| memberReward | `uint256` | ALZE reward paid to member. |
+| venueReward | `uint256` | ALZE reward paid to venue. |
+| foundationReward | `uint256` | ALZE reward paid to Treasury. |
+
+<a id="setservicelocationrule-uint256-bool-bool"></a>
+
+### setServiceLocationRule
+
+Configures territorial matching rules for `serviceId`. Restricted to DEFAULT_ADMIN_ROLE.
+
+```solidity
+function setServiceLocationRule(
+        uint256 serviceId,
+        bool venueMatchRequired,
+        bool offSiteAllowed
+    ) external;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| serviceId | `uint256` | Service identifier. |
+| venueMatchRequired | `bool` | True if location must match registered venue location. |
+| offSiteAllowed | `bool` | True if off-site actions are permitted for this service. |
+
+<a id="getservicelocationrule-uint256"></a>
+
+### getServiceLocationRule
+
+Returns the location rule configured for `serviceId`.
+
+```solidity
+function getServiceLocationRule(uint256 serviceId) external view returns (ServiceLocationRule memory);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| serviceId | `uint256` | Service identifier. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `ServiceLocationRule` | ServiceLocationRule struct. |
+
+<a id="getservicerewardconfig-uint256"></a>
+
+### getServiceRewardConfig
+
+Returns the reward configuration for `serviceId`.
+
+```solidity
+function getServiceRewardConfig(uint256 serviceId) external view returns (ServiceRewardConfig memory);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| serviceId | `uint256` | Service identifier. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `ServiceRewardConfig` | ServiceRewardConfig struct. |
+
+<a id="rewardreserve"></a>
+
+### rewardReserve
+
+Returns current ALZE balance held as service reward reserve.
+
+```solidity
+function rewardReserve() external view returns (uint256);
+```
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `uint256` | Reserve ALZE balance. |
+
+## Events
+
+### ActionValidated
+
+Emitted when a QR code AccessRequest is validated and rewarded.
+
+```solidity
+event ActionValidated(
+        address indexed member,
+        uint256 indexed cardId,
+        uint256 indexed serviceId,
+        address venue,
+        bytes32 geoKey
+    );
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| member | `address` | Member address. |
+| cardId | `uint256` | MembershipCard token ID. |
+| serviceId | `uint256` | Validated service category ID. |
+| venue | `address` | Venue or operator address. |
+| geoKey | `bytes32` | Territorial key of the action. |
+
+### ServiceRewardConfigUpdated
+
+Emitted when reward payouts for a serviceId are updated.
+
+```solidity
+event ServiceRewardConfigUpdated(
+        uint256 indexed serviceId,
+        uint256 memberReward,
+        uint256 venueReward,
+        uint256 foundationReward
+    );
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| serviceId | `uint256` | Service identifier. |
+| memberReward | `uint256` | ALZE reward for the member. |
+| venueReward | `uint256` | ALZE reward for the venue. |
+| foundationReward | `uint256` | ALZE reward for the Treasury. |
+
+### ServiceLocationRuleUpdated
+
+Emitted when geographic matching rules for a serviceId are updated.
+
+```solidity
+event ServiceLocationRuleUpdated(
+        uint256 indexed serviceId,
+        bool venueMatchRequired,
+        bool offSiteAllowed
+    );
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| serviceId | `uint256` | Service identifier. |
+| venueMatchRequired | `bool` | Whether action location must match registered venue location. |
+| offSiteAllowed | `bool` | Whether off-site actions are explicitly permitted. |
+
+### ServiceReserveFunded
+
+Emitted when the service reward reserve receives ALZE funding.
+
+```solidity
+event ServiceReserveFunded(address indexed funder, uint256 amount);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| funder | `address` | Funding address. |
+| amount | `uint256` | ALZE amount funded. |
+

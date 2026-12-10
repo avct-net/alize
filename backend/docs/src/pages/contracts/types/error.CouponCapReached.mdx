@@ -1,0 +1,21 @@
+---
+title: "CouponCapReached"
+description: "Thrown when a buyer or target reaches its periodic coupon cap."
+---
+
+# CouponCapReached
+
+Thrown when a buyer or target reaches its periodic coupon cap.
+
+```solidity
+error CouponCapReached(address account, address target, uint64 periodStart);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| account | `address` | Buyer or target account that hit a cap. |
+| target | `address` | Target address associated with the cap check. |
+| periodStart | `uint64` | Start timestamp of the active rolling window. |
+

@@ -1,0 +1,461 @@
+---
+title: "ISupportCoupon"
+description: "Interface for SupportCoupon handling targeted fiat-backed cultural support coupons and project escrows."
+---
+
+# ISupportCoupon
+
+**Title:** ISupportCoupon
+
+**Author:** Alize Chain
+
+Interface for SupportCoupon handling targeted fiat-backed cultural support coupons and project escrows.
+
+## Functions
+
+<a id="registerproject-bytes32-couponproject"></a>
+
+### registerProject
+
+Registers a support project with mandatory primary location. Restricted to MODERATOR_ROLE.
+
+```solidity
+function registerProject(bytes32 projectId, CouponProject calldata project) external;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| projectId | `bytes32` | Unique project identifier. |
+| project | `CouponProject` | CouponProject initial data. |
+
+<a id="setprojectstatus-bytes32-couponprojectstatus"></a>
+
+### setProjectStatus
+
+Transitions a project's status. Restricted to MODERATOR_ROLE.
+
+```solidity
+function setProjectStatus(bytes32 projectId, CouponProjectStatus status) external;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| projectId | `bytes32` | Project identifier. |
+| status | `CouponProjectStatus` | Target CouponProjectStatus. |
+
+<a id="buycoupon-coupontarget-uint16-couponpaymentattestation-bytes"></a>
+
+### buyCoupon
+
+Atomically verifies a Foundation fiat coupon attestation, funds ALZE, splits shares, and records IRC/ICE.
+
+```solidity
+function buyCoupon(
+        CouponTarget calldata target,
+        uint16 donationShareBps,
+        CouponPaymentAttestation calldata payment,
+        bytes calldata paymentSignature
+    ) external returns (bytes32 couponId);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| target | `CouponTarget` | Target descriptor (member or project). |
+| donationShareBps | `uint16` | Donation share (0..10,000 BPS) applied to the delegated couponBoost. |
+| payment | `CouponPaymentAttestation` | Foundation fiat payment attestation. |
+| paymentSignature | `bytes` | EIP-712 signature from FoundationPaymentSigner. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| couponId | `bytes32` | Deterministic unique coupon identifier. |
+
+<a id="releaseprojectescrow-bytes32"></a>
+
+### releaseProjectEscrow
+
+Releases escrowed ALZE of an eligible project to its payout address. Restricted to MODERATOR_ROLE.
+
+```solidity
+function releaseProjectEscrow(bytes32 projectId) external;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| projectId | `bytes32` | Project identifier. |
+
+<a id="correctcouponimpact-bytes32-bool"></a>
+
+### correctCouponImpact
+
+Reverses IRC and ICE impacts of a single coupon using its stored allocation geography. Restricted to MODERATOR_ROLE.
+
+```solidity
+function correctCouponImpact(bytes32 couponId, bool markRefunded) external;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| couponId | `bytes32` | Coupon identifier. |
+| markRefunded | `bool` | True to mark REFUNDED, false to mark CANCELED. |
+
+<a id="refundprojectescrow-bytes32"></a>
+
+### refundProjectEscrow
+
+Refunds a canceled project's escrowed ALZE to Treasury after all its coupons are corrected. Restricted to MODERATOR_ROLE.
+
+```solidity
+function refundProjectEscrow(bytes32 projectId) external;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| projectId | `bytes32` | Project identifier. |
+
+<a id="pausecoupons"></a>
+
+### pauseCoupons
+
+Pauses new support coupon purchases without blocking withdrawals or escrow releases.
+
+```solidity
+function pauseCoupons() external;
+```
+
+<a id="unpausecoupons"></a>
+
+### unpauseCoupons
+
+Unpauses support coupon purchases.
+
+```solidity
+function unpauseCoupons() external;
+```
+
+<a id="getproject-bytes32"></a>
+
+### getProject
+
+Returns project metadata and escrow state for `projectId`.
+
+```solidity
+function getProject(bytes32 projectId) external view returns (CouponProject memory);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| projectId | `bytes32` | Project identifier. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `CouponProject` | CouponProject struct. |
+
+<a id="getcoupon-bytes32"></a>
+
+### getCoupon
+
+Returns full allocated record for `couponId`.
+
+```solidity
+function getCoupon(bytes32 couponId) external view returns (CouponRecord memory);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| couponId | `bytes32` | Coupon identifier. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `CouponRecord` | CouponRecord struct. |
+
+<a id="getcoupongeoattribution-bytes32"></a>
+
+### getCouponGeoAttribution
+
+Returns the immutable IRC/ICE geographic attributions captured at allocation.
+
+```solidity
+function getCouponGeoAttribution(bytes32 couponId) external view returns (CouponGeoAttribution memory);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| couponId | `bytes32` | Coupon identifier. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `CouponGeoAttribution` | CouponGeoAttribution struct. |
+
+<a id="supportcouponsenabled"></a>
+
+### supportCouponsEnabled
+
+Returns whether support coupon purchases are currently enabled (not paused).
+
+```solidity
+function supportCouponsEnabled() external view returns (bool);
+```
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `bool` | True if purchases are enabled. |
+
+<a id="couponfeeconfig"></a>
+
+### couponFeeConfig
+
+Returns the current CouponFeeConfig BPS split.
+
+```solidity
+function couponFeeConfig() external view returns (CouponFeeConfig memory);
+```
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `CouponFeeConfig` | CouponFeeConfig struct. |
+
+## Events
+
+### ProjectRegistered
+
+Emitted when a support project is registered by moderation.
+
+```solidity
+event ProjectRegistered(
+        bytes32 indexed projectId,
+        address indexed owner,
+        address payout,
+        bytes32 geoKey
+    );
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| projectId | `bytes32` | Unique project identifier. |
+| owner | `address` | Eligible project holder address. |
+| payout | `address` | Destination payout address. |
+| geoKey | `bytes32` | Canonical project location key. |
+
+### ProjectStatusUpdated
+
+Emitted when a support project's status transitions.
+
+```solidity
+event ProjectStatusUpdated(bytes32 indexed projectId, CouponProjectStatus status);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| projectId | `bytes32` | Project identifier. |
+| status | `CouponProjectStatus` | New CouponProjectStatus. |
+
+### CouponPurchased
+
+Emitted when a coupon payment attestation is verified and converted.
+
+```solidity
+event CouponPurchased(
+        bytes32 indexed couponId,
+        address indexed buyer,
+        uint256 fiatAmountEur,
+        uint256 alzeAmount
+    );
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| couponId | `bytes32` | Unique coupon identifier. |
+| buyer | `address` | Active member buyer address. |
+| fiatAmountEur | `uint256` | Attested fiat amount in EUR. |
+| alzeAmount | `uint256` | Converted ALZE amount. |
+
+### CouponAllocated
+
+Emitted when a coupon is allocated across target/escrow, couponBoost, and foundation.
+
+```solidity
+event CouponAllocated(
+        bytes32 indexed couponId,
+        address indexed buyer,
+        address indexed beneficiary,
+        bytes32 projectId,
+        uint256 targetShare,
+        uint256 boostShare,
+        uint256 foundationShare,
+        bytes32 ircGeoKey,
+        bytes32 iceGeoKey
+    );
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| couponId | `bytes32` | Coupon identifier. |
+| buyer | `address` | Buyer address. |
+| beneficiary | `address` | Target member or project owner address. |
+| projectId | `bytes32` | Project identifier (bytes32(0) for member targets). |
+| targetShare | `uint256` | Direct share transferred or escrowed. |
+| boostShare | `uint256` | Delegated boost share staked via couponBoost. |
+| foundationShare | `uint256` | Share returned to Treasury. |
+| ircGeoKey | `bytes32` | IRC territorial key captured for target/project. |
+| iceGeoKey | `bytes32` | ICE territorial key captured for buyer. |
+
+### CouponGeoAttributed
+
+Emitted when immutable geographic attributions for a coupon are stored.
+
+```solidity
+event CouponGeoAttributed(
+        bytes32 indexed couponId,
+        bytes32 indexed ircGeoKey,
+        bytes32 indexed iceGeoKey
+    );
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| couponId | `bytes32` | Coupon identifier. |
+| ircGeoKey | `bytes32` | IRC territorial key. |
+| iceGeoKey | `bytes32` | ICE territorial key. |
+
+### ProjectEscrowReleased
+
+Emitted when a project's escrowed funds are released to its payout address.
+
+```solidity
+event ProjectEscrowReleased(bytes32 indexed projectId, address indexed payout, uint256 amount);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| projectId | `bytes32` | Project identifier. |
+| payout | `address` | Payout destination address. |
+| amount | `uint256` | Released ALZE amount. |
+
+### ProjectEscrowRefunded
+
+Emitted when a canceled project's escrowed funds are returned to Treasury.
+
+```solidity
+event ProjectEscrowRefunded(bytes32 indexed projectId, uint256 amount);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| projectId | `bytes32` | Project identifier. |
+| amount | `uint256` | Refunded ALZE amount. |
+
+### CouponRefunded
+
+Emitted when a coupon's impact is corrected/refunded using its original allocation geography.
+
+```solidity
+event CouponRefunded(
+        bytes32 indexed couponId,
+        address indexed buyer,
+        address indexed beneficiary,
+        bool markRefunded
+    );
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| couponId | `bytes32` | Coupon identifier. |
+| buyer | `address` | Original buyer address. |
+| beneficiary | `address` | Original beneficiary address. |
+| markRefunded | `bool` | True if status transitions to REFUNDED, false for CANCELED. |
+
+### CouponFeeConfigUpdated
+
+Emitted when coupon fee configuration is updated.
+
+```solidity
+event CouponFeeConfigUpdated(
+        uint16 targetShareBps,
+        uint16 couponBoostShareBps,
+        uint16 foundationShareBps
+    );
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| targetShareBps | `uint16` | Target/escrow share in BPS. |
+| couponBoostShareBps | `uint16` | Delegated couponBoost share in BPS. |
+| foundationShareBps | `uint16` | Treasury share in BPS. |
+
+### CouponTargetTypeUpdated
+
+Emitted when coupon target eligibility for a MemberType changes.
+
+```solidity
+event CouponTargetTypeUpdated(MemberType indexed memberType, bool allowed);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| memberType | `MemberType` | Target MemberType. |
+| allowed | `bool` | Whether eligible. |
+
+### SupportCouponsPauseUpdated
+
+Emitted when support coupon purchases are paused or unpaused.
+
+```solidity
+event SupportCouponsPauseUpdated(bool paused);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| paused | `bool` | True if paused, false if active. |
+

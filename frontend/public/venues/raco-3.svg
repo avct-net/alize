@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" fill="none">
+  <rect width="800" height="450" fill="#F4F4F5"/>
+  <rect x="0" y="340" width="800" height="110" fill="#E4E4E7"/>
+  <rect x="160" y="100" width="480" height="195" fill="#FFFFFF" stroke="#D4D4D8" stroke-width="2"/>
+  <circle cx="310" cy="197" r="46" fill="#111827" opacity="0.85"/>
+  <rect x="390" y="150" width="195" height="95" fill="#2563EB" opacity="0.2"/>
+  <text x="40" y="420" font-family="system-ui, sans-serif" font-size="14" fill="#71717A" letter-spacing="1">RACO — BIENNALE &amp; PARCOURS</text>
+</svg>

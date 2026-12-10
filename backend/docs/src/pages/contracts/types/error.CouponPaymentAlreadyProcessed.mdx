@@ -1,0 +1,19 @@
+---
+title: "CouponPaymentAlreadyProcessed"
+description: "Thrown when a coupon payment reference has already been processed."
+---
+
+# CouponPaymentAlreadyProcessed
+
+Thrown when a coupon payment reference has already been processed.
+
+```solidity
+error CouponPaymentAlreadyProcessed(bytes32 paymentRef);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| paymentRef | `bytes32` | Duplicate payment reference. |
+

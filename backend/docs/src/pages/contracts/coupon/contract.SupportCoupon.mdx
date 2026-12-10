@@ -1,0 +1,894 @@
+---
+title: "SupportCoupon"
+description: "Isolated fiat-backed targeted cultural support coupon module with project escrow, delegated `couponBoost`, separate IRC/ICE notifications, and immutable territorial attribution."
+---
+
+# SupportCoupon
+
+**Inherits:** AccessControl, ReentrancyGuard, EIP712, [ISupportCoupon](/contracts/interfaces/interface.ISupportCoupon)
+
+**Title:** SupportCoupon
+
+**Author:** Alize Chain
+
+Isolated fiat-backed targeted cultural support coupon module with project escrow,
+        delegated `couponBoost`, separate IRC/ICE notifications, and immutable territorial attribution.
+
+<i>
+
+Never emits tokens and never grants buyers liquid ALZE. Pausing affects new purchases only,
+     never blocking escrow releases, impact corrections, or refunds.
+
+</i>
+
+## Constants
+
+### COUPON_PAYMENT_ATTESTATION_TYPEHASH
+
+EIP-712 typehash for Foundation coupon fiat payment attestations.
+
+```solidity
+bytes32 public constant COUPON_PAYMENT_ATTESTATION_TYPEHASH =
+        keccak256(
+            "CouponPaymentAttestation(address buyer,uint256 fiatAmountEur,bytes32 paymentRef,bytes32 targetHash,uint256 deadline,uint256 nonce)"
+        );
+```
+
+### alzeToken
+
+ALZE token contract.
+
+```solidity
+IERC20 public immutable alzeToken;
+```
+
+### treasury
+
+AlizeTreasury contract disbursing COUPON_BUDGET.
+
+```solidity
+IAlizeTreasury public immutable treasury;
+```
+
+### membershipRegistry
+
+MembershipRegistry contract validating members, eligibility, and locations.
+
+```solidity
+IMembershipRegistry public immutable membershipRegistry;
+```
+
+### staking
+
+AlizeStaking contract receiving `couponBoost` delegations.
+
+```solidity
+IAlizeStaking public immutable staking;
+```
+
+### resilienceIndex
+
+ResilienceIndex contract recording separate IRC and ICE signals.
+
+```solidity
+IResilience public immutable resilienceIndex;
+```
+
+## State Variables
+
+### priceOracle
+
+External Chainlink-compatible ALZE/EUR price oracle.
+
+```solidity
+IPriceOracle public priceOracle;
+```
+
+### foundationPaymentSigner
+
+Foundation signer authorizing EIP-712 coupon payment attestations.
+
+```solidity
+address public foundationPaymentSigner;
+```
+
+### supportCouponsEnabled
+
+Whether new coupon purchases are enabled (false when paused).
+
+```solidity
+bool public override supportCouponsEnabled = true;
+```
+
+### maxOracleStaleness
+
+Maximum oracle staleness in seconds.
+
+```solidity
+uint64 public maxOracleStaleness = 3600;
+```
+
+### maxOracleDeviationBps
+
+Maximum allowed oracle deviation in BPS (0 disables check).
+
+```solidity
+uint16 public maxOracleDeviationBps;
+```
+
+### referenceOraclePrice
+
+Reference ALZE/EUR price used when `maxOracleDeviationBps > 0`.
+
+```solidity
+uint256 public referenceOraclePrice;
+```
+
+### minCouponEur
+
+Minimum fiat coupon amount in EUR (18 decimals).
+
+```solidity
+uint256 public minCouponEur = 5 ether;
+```
+
+### maxCouponEur
+
+Maximum fiat coupon amount in EUR (18 decimals).
+
+```solidity
+uint256 public maxCouponEur = 5_000 ether;
+```
+
+### capPeriodDuration
+
+Rolling anti-abuse window duration in seconds (default 30 days).
+
+```solidity
+uint64 public capPeriodDuration = 30 days;
+```
+
+### maxPerBuyerPeriod
+
+Maximum cumulative EUR per buyer per rolling window (0 disables cap).
+
+```solidity
+uint256 public maxPerBuyerPeriod = 10_000 ether;
+```
+
+### maxPerTargetPeriod
+
+Maximum cumulative EUR per target per rolling window (0 disables cap).
+
+```solidity
+uint256 public maxPerTargetPeriod = 50_000 ether;
+```
+
+### maxPerPairPeriod
+
+Maximum cumulative EUR per (buyer, beneficiary) pair per rolling window (0 disables cap).
+
+```solidity
+uint256 public maxPerPairPeriod = 2_500 ether;
+```
+
+### _feeConfig
+
+<i>
+
+Active coupon fee split (initial 7,500 / 1,500 / 1,000 BPS).
+
+</i>
+
+```solidity
+CouponFeeConfig private _feeConfig =
+        CouponFeeConfig({targetShareBps: 7_500, couponBoostShareBps: 1_500, foundationShareBps: 1_000});
+```
+
+### _projects
+
+<i>
+
+Registered projects indexed by projectId.
+
+</i>
+
+```solidity
+mapping(bytes32 projectId => CouponProject) private _projects;
+```
+
+### _coupons
+
+<i>
+
+Allocated coupon records indexed by couponId.
+
+</i>
+
+```solidity
+mapping(bytes32 couponId => CouponRecord) private _coupons;
+```
+
+### _projectUncorrectedCoupons
+
+<i>
+
+Number of uncorrected active coupons remaining on a project.
+
+</i>
+
+```solidity
+mapping(bytes32 projectId => uint256) private _projectUncorrectedCoupons;
+```
+
+### _usedPaymentRefs
+
+<i>
+
+Processed payment references preventing replay.
+
+</i>
+
+```solidity
+mapping(bytes32 paymentRef => bool) private _usedPaymentRefs;
+```
+
+### _usedNonces
+
+<i>
+
+Consumed EIP-712 nonces per signer.
+
+</i>
+
+```solidity
+mapping(address signer => mapping(uint256 nonce => bool)) private _usedNonces;
+```
+
+### _buyerCaps
+
+<i>
+
+Rolling anti-abuse cap trackers.
+
+</i>
+
+```solidity
+mapping(address buyer => CapTracker) private _buyerCaps;
+```
+
+### _targetCaps
+
+```solidity
+mapping(address target => CapTracker) private _targetCaps;
+```
+
+### _pairCaps
+
+```solidity
+mapping(address buyer => mapping(address target => CapTracker)) private _pairCaps;
+```
+
+## Functions
+
+<a id="constructor-address-address-address-address-address-address-address"></a>
+
+### constructor
+
+Initializes SupportCoupon with immutable protocol addresses and interim multisig admin.
+
+```solidity
+constructor(
+        address alzeToken_,
+        address treasury_,
+        address membershipRegistry_,
+        address staking_,
+        address resilienceIndex_,
+        address priceOracle_,
+        address admin
+    ) EIP712("AlizeSupportCoupon", "1");
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| alzeToken_ | `address` | ALZE token contract address. |
+| treasury_ | `address` | AlizeTreasury contract address. |
+| membershipRegistry_ | `address` | MembershipRegistry contract address. |
+| staking_ | `address` | AlizeStaking contract address. |
+| resilienceIndex_ | `address` | ResilienceIndex contract address. |
+| priceOracle_ | `address` | External ALZE/EUR oracle address. |
+| admin | `address` | Interim multisig address receiving `DEFAULT_ADMIN_ROLE` and `MODERATOR_ROLE`. |
+
+<a id="registerproject-bytes32-couponproject"></a>
+
+### registerProject
+
+Registers a support project with mandatory primary location. Restricted to MODERATOR_ROLE.
+
+```solidity
+function registerProject(bytes32 projectId, CouponProject calldata project) external onlyRole(MODERATOR_ROLE);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| projectId | `bytes32` | Unique project identifier. |
+| project | `CouponProject` | CouponProject initial data. |
+
+<a id="setprojectstatus-bytes32-couponprojectstatus"></a>
+
+### setProjectStatus
+
+Transitions a project's status. Restricted to MODERATOR_ROLE.
+
+```solidity
+function setProjectStatus(bytes32 projectId, CouponProjectStatus status) external onlyRole(MODERATOR_ROLE);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| projectId | `bytes32` | Project identifier. |
+| status | `CouponProjectStatus` | Target CouponProjectStatus. |
+
+<a id="buycoupon-coupontarget-uint16-couponpaymentattestation-bytes"></a>
+
+### buyCoupon
+
+Atomically verifies a Foundation fiat coupon attestation, funds ALZE, splits shares, and records IRC/ICE.
+
+```solidity
+function buyCoupon(
+        CouponTarget calldata target,
+        uint16 donationShareBps,
+        CouponPaymentAttestation calldata payment,
+        bytes calldata paymentSignature
+    ) external nonReentrant returns (bytes32 couponId);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| target | `CouponTarget` | Target descriptor (member or project). |
+| donationShareBps | `uint16` | Donation share (0..10,000 BPS) applied to the delegated couponBoost. |
+| payment | `CouponPaymentAttestation` | Foundation fiat payment attestation. |
+| paymentSignature | `bytes` | EIP-712 signature from FoundationPaymentSigner. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| couponId | `bytes32` | Deterministic unique coupon identifier. |
+
+<a id="releaseprojectescrow-bytes32"></a>
+
+### releaseProjectEscrow
+
+Releases escrowed ALZE of an eligible project to its payout address. Restricted to MODERATOR_ROLE.
+
+```solidity
+function releaseProjectEscrow(bytes32 projectId) external onlyRole(MODERATOR_ROLE) nonReentrant;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| projectId | `bytes32` | Project identifier. |
+
+<a id="correctcouponimpact-bytes32-bool"></a>
+
+### correctCouponImpact
+
+Reverses IRC and ICE impacts of a single coupon using its stored allocation geography. Restricted to MODERATOR_ROLE.
+
+```solidity
+function correctCouponImpact(bytes32 couponId, bool markRefunded) external onlyRole(MODERATOR_ROLE) nonReentrant;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| couponId | `bytes32` | Coupon identifier. |
+| markRefunded | `bool` | True to mark REFUNDED, false to mark CANCELED. |
+
+<a id="refundprojectescrow-bytes32"></a>
+
+### refundProjectEscrow
+
+Refunds a canceled project's escrowed ALZE to Treasury after all its coupons are corrected. Restricted to MODERATOR_ROLE.
+
+```solidity
+function refundProjectEscrow(bytes32 projectId) external onlyRole(MODERATOR_ROLE) nonReentrant;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| projectId | `bytes32` | Project identifier. |
+
+<a id="pausecoupons"></a>
+
+### pauseCoupons
+
+Pauses new support coupon purchases without blocking withdrawals or escrow releases.
+
+```solidity
+function pauseCoupons() external onlyRole(DEFAULT_ADMIN_ROLE);
+```
+
+<a id="unpausecoupons"></a>
+
+### unpauseCoupons
+
+Unpauses support coupon purchases.
+
+```solidity
+function unpauseCoupons() external onlyRole(DEFAULT_ADMIN_ROLE);
+```
+
+<a id="setcouponfeeconfig-couponfeeconfig"></a>
+
+### setCouponFeeConfig
+
+Configures coupon BPS distribution (sum must equal 10,000).
+
+```solidity
+function setCouponFeeConfig(CouponFeeConfig calldata config) external onlyRole(DEFAULT_ADMIN_ROLE);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| config | `CouponFeeConfig` | CouponFeeConfig struct. |
+
+<a id="setcouponamountbounds-uint256-uint256"></a>
+
+### setCouponAmountBounds
+
+Configures minimum and maximum fiat coupon amounts in EUR (18 decimals).
+
+```solidity
+function setCouponAmountBounds(uint256 minEur, uint256 maxEur) external onlyRole(DEFAULT_ADMIN_ROLE);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| minEur | `uint256` | Minimum EUR amount. |
+| maxEur | `uint256` | Maximum EUR amount. |
+
+<a id="setcouponcaps-uint256-uint256-uint256-uint64"></a>
+
+### setCouponCaps
+
+Configures rolling anti-abuse caps per buyer, target, and buyer/target pair.
+
+```solidity
+function setCouponCaps(
+        uint256 buyerCap,
+        uint256 targetCap,
+        uint256 pairCap,
+        uint64 periodDuration
+    ) external onlyRole(DEFAULT_ADMIN_ROLE);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| buyerCap | `uint256` | Maximum EUR per buyer per rolling period. |
+| targetCap | `uint256` | Maximum EUR per target per rolling period. |
+| pairCap | `uint256` | Maximum EUR per (buyer, target) pair per rolling period. |
+| periodDuration | `uint64` | Rolling period duration in seconds. |
+
+<a id="setpriceoracle-address"></a>
+
+### setPriceOracle
+
+Updates the external Chainlink-compatible ALZE/EUR price oracle.
+
+```solidity
+function setPriceOracle(address oracle) external onlyRole(DEFAULT_ADMIN_ROLE);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| oracle | `address` | Price oracle address. |
+
+<a id="setmaxoraclestaleness-uint64"></a>
+
+### setMaxOracleStaleness
+
+Configures maximum allowed oracle staleness in seconds.
+
+```solidity
+function setMaxOracleStaleness(uint64 maxAge) external onlyRole(DEFAULT_ADMIN_ROLE);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| maxAge | `uint64` | Maximum staleness in seconds. |
+
+<a id="setmaxoracledeviationbps-uint16-uint256"></a>
+
+### setMaxOracleDeviationBps
+
+Configures maximum oracle price deviation relative to a reference price.
+
+```solidity
+function setMaxOracleDeviationBps(
+        uint16 maxDeviationBps,
+        uint256 referencePrice
+    ) external onlyRole(DEFAULT_ADMIN_ROLE);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| maxDeviationBps | `uint16` | Maximum deviation in BPS (0 disables check). |
+| referencePrice | `uint256` | Reference ALZE/EUR oracle price. |
+
+<a id="setfoundationpaymentsigner-address"></a>
+
+### setFoundationPaymentSigner
+
+Sets the Foundation signer authorizing EIP-712 coupon payment attestations.
+
+```solidity
+function setFoundationPaymentSigner(address signer) external onlyRole(DEFAULT_ADMIN_ROLE);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| signer | `address` | Foundation signer address. |
+
+<a id="getproject-bytes32"></a>
+
+### getProject
+
+Returns project metadata and escrow state for `projectId`.
+
+```solidity
+function getProject(bytes32 projectId) external view returns (CouponProject memory);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| projectId | `bytes32` | Project identifier. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `CouponProject` | CouponProject struct. |
+
+<a id="getcoupon-bytes32"></a>
+
+### getCoupon
+
+Returns full allocated record for `couponId`.
+
+```solidity
+function getCoupon(bytes32 couponId) external view returns (CouponRecord memory);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| couponId | `bytes32` | Coupon identifier. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `CouponRecord` | CouponRecord struct. |
+
+<a id="getcoupongeoattribution-bytes32"></a>
+
+### getCouponGeoAttribution
+
+Returns the immutable IRC/ICE geographic attributions captured at allocation.
+
+```solidity
+function getCouponGeoAttribution(bytes32 couponId) external view returns (CouponGeoAttribution memory);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| couponId | `bytes32` | Coupon identifier. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `CouponGeoAttribution` | CouponGeoAttribution struct. |
+
+<a id="couponfeeconfig"></a>
+
+### couponFeeConfig
+
+Returns the current CouponFeeConfig BPS split.
+
+```solidity
+function couponFeeConfig() external view returns (CouponFeeConfig memory);
+```
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `CouponFeeConfig` | CouponFeeConfig struct. |
+
+<a id="_allocatecoupon-bytes32-coupontarget-address-uint16-uint256-uint256-geolocation-geolocation"></a>
+
+### _allocateCoupon
+
+Executes coupon allocation, treasury funding, target/escrow transfer, couponBoost, and IRC/ICE logging.
+
+```solidity
+function _allocateCoupon(
+        bytes32 couponId,
+        CouponTarget calldata target,
+        address beneficiary,
+        uint16 donationShareBps,
+        uint256 fiatAmountEur,
+        uint256 alzeAmount,
+        GeoLocation memory ircLoc,
+        GeoLocation memory iceLoc
+    ) private;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| couponId | `bytes32` | Deterministic coupon identifier. |
+| target | `CouponTarget` | Target descriptor. |
+| beneficiary | `address` | Resolved target member or project owner address. |
+| donationShareBps | `uint16` | Donation share in BPS for couponBoost. |
+| fiatAmountEur | `uint256` | Attested fiat amount in EUR. |
+| alzeAmount | `uint256` | Converted ALZE amount. |
+| ircLoc | `GeoLocation` | Captured IRC territorial attribution. |
+| iceLoc | `GeoLocation` | Captured ICE territorial attribution. |
+
+<a id="_distributecouponshares-coupontargetkind-bytes32-address-uint16-uint256-uint256-uint256"></a>
+
+### _distributeCouponShares
+
+Transfers direct/escrow target share, couponBoost delegation, and treasury share.
+
+```solidity
+function _distributeCouponShares(
+        CouponTargetKind kind,
+        bytes32 projId,
+        address beneficiary,
+        uint16 donationShareBps,
+        uint256 targetShare,
+        uint256 boostShare,
+        uint256 foundationShare
+    ) private;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| kind | `CouponTargetKind` | Coupon target kind (member or project). |
+| projId | `bytes32` | Project identifier (bytes32(0) for member target). |
+| beneficiary | `address` | Target member or project owner address. |
+| donationShareBps | `uint16` | Donation share in BPS for couponBoost. |
+| targetShare | `uint256` | Direct/escrowed ALZE amount. |
+| boostShare | `uint256` | Delegated boost ALZE amount. |
+| foundationShare | `uint256` | Treasury ALZE amount. |
+
+<a id="_emitcouponallocationevents-bytes32-address-bytes32-uint256-uint256-uint256-geolocation-geolocation"></a>
+
+### _emitCouponAllocationEvents
+
+Emits CouponGeoAttributed and CouponAllocated events with captured territorial keys.
+
+```solidity
+function _emitCouponAllocationEvents(
+        bytes32 couponId,
+        address beneficiary,
+        bytes32 projId,
+        uint256 targetShare,
+        uint256 boostShare,
+        uint256 foundationShare,
+        GeoLocation memory ircLoc,
+        GeoLocation memory iceLoc
+    ) private;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| couponId | `bytes32` | Coupon identifier. |
+| beneficiary | `address` | Target member or project owner address. |
+| projId | `bytes32` | Project identifier. |
+| targetShare | `uint256` | Direct/escrowed ALZE amount. |
+| boostShare | `uint256` | Delegated boost ALZE amount. |
+| foundationShare | `uint256` | Treasury ALZE amount. |
+| ircLoc | `GeoLocation` | Captured IRC GeoLocation. |
+| iceLoc | `GeoLocation` | Captured ICE GeoLocation. |
+
+<a id="_verifypaymentattestation-address-coupontarget-couponpaymentattestation-bytes"></a>
+
+### _verifyPaymentAttestation
+
+Verifies Foundation EIP-712 coupon payment attestation, bounds, and anti-replay state.
+
+```solidity
+function _verifyPaymentAttestation(
+        address buyer,
+        CouponTarget calldata target,
+        CouponPaymentAttestation calldata payment,
+        bytes calldata paymentSignature
+    ) private view;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| buyer | `address` | Caller buying the coupon. |
+| target | `CouponTarget` | Target struct hashed into `targetHash`. |
+| payment | `CouponPaymentAttestation` | Payment attestation payload. |
+| paymentSignature | `bytes` | Foundation EIP-712 signature. |
+
+<a id="_resolveandvalidatetarget-address-coupontarget"></a>
+
+### _resolveAndValidateTarget
+
+Validates the coupon target (member or open project), blocks self-support, and resolves IRC location.
+
+```solidity
+function _resolveAndValidateTarget(
+        address buyer,
+        CouponTarget calldata target
+    ) private view returns (address beneficiary, GeoLocation memory ircLoc);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| buyer | `address` | Coupon purchaser address. |
+| target | `CouponTarget` | CouponTarget struct. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| beneficiary | `address` | Member or project owner address. |
+| ircLoc | `GeoLocation` | Territorial attribution for IRC recording. |
+
+<a id="_requiresupportedlocation-geolocation"></a>
+
+### _requireSupportedLocation
+
+Ensures a GeoLocation is currently supported in MembershipRegistry.
+
+```solidity
+function _requireSupportedLocation(GeoLocation memory loc) private view;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| loc | `GeoLocation` | GeoLocation struct. |
+
+<a id="_consumecouponcaps-address-address-uint256"></a>
+
+### _consumeCouponCaps
+
+Enforces rolling anti-abuse caps per buyer, target, and pair.
+
+```solidity
+function _consumeCouponCaps(address buyer, address beneficiary, uint256 fiatAmountEur) private;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| buyer | `address` | Buyer address. |
+| beneficiary | `address` | Target or project owner address. |
+| fiatAmountEur | `uint256` | Fiat amount in EUR. |
+
+<a id="_updatetracker-captracker-address-address-uint256-uint256"></a>
+
+### _updateTracker
+
+Updates a rolling cap tracker and reverts with `CouponCapReached` if exceeded.
+
+```solidity
+function _updateTracker(
+        CapTracker storage tracker,
+        address account,
+        address target,
+        uint256 amount,
+        uint256 limit
+    ) private;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| tracker | `CapTracker` | Storage pointer to CapTracker. |
+| account | `address` | Account hitting the cap. |
+| target | `address` | Target address for error reporting. |
+| amount | `uint256` | Fiat EUR increment. |
+| limit | `uint256` | Maximum allowed EUR in the window. |
+
+<a id="_converteurtoalze-uint256"></a>
+
+### _convertEurToAlze
+
+Converts an 18-decimal EUR amount into ALZE wei using the external oracle.
+
+```solidity
+function _convertEurToAlze(uint256 fiatAmountEur) private view returns (uint256 alzeAmount);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| fiatAmountEur | `uint256` | Fiat EUR amount (18 decimals). |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| alzeAmount | `uint256` | Converted ALZE wei amount. |
+
+## Structs
+
+### CapTracker
+
+<i>
+
+Rolling window tracker for anti-abuse coupon limits.
+
+</i>
+
+```solidity
+struct CapTracker {
+        uint64 windowStart;
+        uint256 spent;
+    }
+```
+
+**Properties**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| windowStart | `uint64` |  |
+| spent | `uint256` |  |
+

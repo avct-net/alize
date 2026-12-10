@@ -1,0 +1,20 @@
+---
+title: "SoutienStillLocked"
+description: "Thrown when attempting to reclaim delegated soutien before lockEnd."
+---
+
+# SoutienStillLocked
+
+Thrown when attempting to reclaim delegated soutien before lockEnd.
+
+```solidity
+error SoutienStillLocked(uint64 lockEnd, uint64 currentTimestamp);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| lockEnd | `uint64` | Timestamp when the delegation unlocks. |
+| currentTimestamp | `uint64` | Current block timestamp. |
+

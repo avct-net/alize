@@ -1,0 +1,24 @@
+{
+  "id": "card-774",
+  "address": "0x8626f6940E2eb28930eFb4CeF49B2d1F2C9C1199",
+  "cardId": "774",
+  "memberType": 10,
+  "name": "ARS-BEAUX43",
+  "sigle": "ARSBEAUX43",
+  "countryCode": "FR",
+  "departmentCode": "43",
+  "departmentName": "Haute-Loire",
+  "regionName": "Auvergne-Rhône-Alpes",
+  "postalCode": "43200",
+  "communeName": "Beaux",
+  "coordinates": [
+    4.0843,
+    45.1959
+  ],
+  "images": [
+    "/venues/cacn-1.svg"
+  ],
+  "description": "",
+  "isBoostable": true,
+  "createdAt": "2026-12-04T19:50:36.994Z"
+}

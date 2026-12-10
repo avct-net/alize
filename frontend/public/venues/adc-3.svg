@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" fill="none">
+  <rect width="800" height="450" fill="#F7F6F2"/>
+  <rect x="0" y="340" width="800" height="110" fill="#E7E4DC"/>
+  <rect x="210" y="95" width="380" height="205" fill="#FFFFFF" stroke="#D6D3C8" stroke-width="2"/>
+  <polygon points="300,260 400,130 500,260" fill="#18181B" opacity="0.18"/>
+  <text x="40" y="420" font-family="system-ui, sans-serif" font-size="14" fill="#78716C" letter-spacing="1">ADC — ATELIER D'ÉDITION</text>
+</svg>

@@ -1,0 +1,31 @@
+---
+title: "CouponPaymentAttestation"
+description: "EIP-712 attestation signed by the Foundation confirming fiat payment for a support coupon."
+---
+
+# CouponPaymentAttestation
+
+EIP-712 attestation signed by the Foundation confirming fiat payment for a support coupon.
+
+```solidity
+struct CouponPaymentAttestation {
+    address buyer;
+    uint256 fiatAmountEur;
+    bytes32 paymentRef;
+    bytes32 targetHash;
+    uint256 deadline;
+    uint256 nonce;
+}
+```
+
+**Properties**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| buyer | `address` |  |
+| fiatAmountEur | `uint256` |  |
+| paymentRef | `bytes32` |  |
+| targetHash | `bytes32` |  |
+| deadline | `uint256` |  |
+| nonce | `uint256` |  |
+

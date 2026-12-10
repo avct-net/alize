@@ -1,0 +1,146 @@
+---
+title: "IWalletFactory"
+description: "Interface for deterministic EIP-1167 wallet cloning and central spender whitelisting."
+---
+
+# IWalletFactory
+
+**Title:** IWalletFactory
+
+**Author:** Alize Chain
+
+Interface for deterministic EIP-1167 wallet cloning and central spender whitelisting.
+
+## Functions
+
+<a id="createwallet-address"></a>
+
+### createWallet
+
+Atomically clones and initializes an AlizeWallet for `owner`.
+
+```solidity
+function createWallet(address owner) external returns (address wallet);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| owner | `address` | Member EOA that will own the newly created wallet. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| wallet | `address` | Address of the deployed and initialized AlizeWallet clone. |
+
+<a id="setspenderwhitelisted-address-bool"></a>
+
+### setSpenderWhitelisted
+
+Updates whether `spender` is whitelisted for `approveSpender` calls from all wallets.
+
+```solidity
+function setSpenderWhitelisted(address spender, bool allowed) external;
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| spender | `address` | Target spender contract address. |
+| allowed | `bool` | True to allow, false to disallow. |
+
+<a id="isspenderwhitelisted-address"></a>
+
+### isSpenderWhitelisted
+
+Checks whether a spender is currently whitelisted.
+
+```solidity
+function isSpenderWhitelisted(address spender) external view returns (bool);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| spender | `address` | Target spender address. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `bool` | True if whitelisted. |
+
+<a id="walletof-address"></a>
+
+### walletOf
+
+Returns the wallet address deployed for a given owner.
+
+```solidity
+function walletOf(address owner) external view returns (address);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| owner | `address` | Member EOA address. |
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `address` | Wallet address (address(0) if none). |
+
+<a id="implementation"></a>
+
+### implementation
+
+Returns the master AlizeWallet implementation address used for cloning.
+
+```solidity
+function implementation() external view returns (address);
+```
+
+**Returns**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| &lt;none&gt; | `address` | Master implementation address. |
+
+## Events
+
+### WalletCreated
+
+Emitted when a new AlizeWallet clone is deployed and initialized for an owner.
+
+```solidity
+event WalletCreated(address indexed owner, address indexed wallet);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| owner | `address` | Member EOA owning the wallet. |
+| wallet | `address` | Deployed wallet clone address. |
+
+### SpenderWhitelistUpdated
+
+Emitted when a spender whitelist authorization changes.
+
+```solidity
+event SpenderWhitelistUpdated(address indexed spender, bool allowed);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| spender | `address` | Spender contract address. |
+| allowed | `bool` | Whether the spender is whitelisted. |
+

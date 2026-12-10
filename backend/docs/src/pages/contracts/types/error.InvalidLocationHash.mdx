@@ -1,0 +1,20 @@
+---
+title: "InvalidLocationHash"
+description: "Thrown when the payment attestation locationHash does not match the declared GeoLocation."
+---
+
+# InvalidLocationHash
+
+Thrown when the payment attestation locationHash does not match the declared GeoLocation.
+
+```solidity
+error InvalidLocationHash(bytes32 provided, bytes32 expected);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| provided | `bytes32` | Location hash inside the attestation. |
+| expected | `bytes32` | Expected keccak256(abi.encode(countryCode, subdivisionCode)). |
+

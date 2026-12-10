@@ -1,0 +1,187 @@
+{
+  "network": "default",
+  "chainId": "31337",
+  "APP_LOCALE": "fr_FR",
+  "APP_DEFAULT_COUNTRY": "FR",
+  "adminMultisig": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+  "adminAccount": {
+    "email": "admin@alize.app",
+    "password": "AlizeAdmin-b8886494e330",
+    "address": "0x866BB7BA782939E68402e1d99114d29a745599d4",
+    "roles": [
+      "DEFAULT_ADMIN_ROLE",
+      "MODERATOR_ROLE"
+    ]
+  },
+  "priceOracle": "0x5FbDB2315678afecb367f032d93F642f64180aa3",
+  "mockOracleDeployed": "0x5FbDB2315678afecb367f032d93F642f64180aa3",
+  "foundationPaymentSigner": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+  "initialSnapshotId": "1",
+  "contracts": {
+    "AlizeWalletImpl": "0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512",
+    "Alize": "0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0",
+    "AlizeTreasury": "0xCf7Ed3AccA5a467e9e704C703E8D87F634fB0Fc9",
+    "WalletFactory": "0xDc64a140Aa3E981100a9becA4E685f962f0cF6C9",
+    "ResilienceIndex": "0x5FC8d32690cc91D4c39d9d3abcBD16989F875707",
+    "MembershipCard": "0x0165878A594ca255338adfa4d48449f69242Eb8F",
+    "MembershipRegistry": "0xa513E6E4b8f2a923D98304ec87F64353C4D5C853",
+    "AlizeStaking": "0x2279B7A0a67DB372996a5FaB50D91eAA73d2eBe6",
+    "ImpactCertificate": "0x8A791620dd6260079BF849Dc5567aDC3F2FdC318",
+    "ActionValidator": "0x610178dA211FEF7D417bC0e6FeD39F05609AD788",
+    "SupportCoupon": "0xB7f8BC63BbcaD18155201308C8f3540b07f84F5e"
+  },
+  "demoProjects": [
+    {
+      "projectId": "0x5521b74a02a559d9c1759629913c96090e7803b7f5be27a01ba416621f22020c",
+      "title": "Berlin Contemporary Expo",
+      "owner": "0x14dC79964da2C08b23698B3D3cc7Ca32193d9955",
+      "location": "DE-BE"
+    },
+    {
+      "projectId": "0x07c0944a8095d14bbed082f569a3b60237ebca9f3007ae6e330746fc846d9215",
+      "title": "Lisbon Art & Commons Conference",
+      "owner": "0xFABB0ac9d68B0B445fB7357272Ff202C5651694a",
+      "location": "PT"
+    }
+  ],
+  "demoAccounts": [
+    {
+      "memberType": "ARTIST",
+      "address": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+      "wallet": "0x25Bdb45123d06AE4174b1C696dBcE049703ebB0c",
+      "cardId": "1",
+      "geo": "FR-75",
+      "ircScoreBps": "5346",
+      "iceScoreBps": "5155",
+      "ownStakedAlze": "300000000000000000000",
+      "delegatedStakeAlze": "280000000000000000000",
+      "isCountedInDiversity": true
+    },
+    {
+      "memberType": "EXHIBITION_VENUE",
+      "address": "0x90F79bf6EB2c4f870365E785982E1f101E93b906",
+      "wallet": "0x87dF521cb5bF0a98d588550E0D40604C08117DfE",
+      "cardId": "2",
+      "geo": "FR-75",
+      "ircScoreBps": "5172",
+      "iceScoreBps": "5015",
+      "ownStakedAlze": "450000000000000000000",
+      "delegatedStakeAlze": "240000000000000000000",
+      "isCountedInDiversity": false
+    },
+    {
+      "memberType": "ARTIST_RUN_SPACE",
+      "address": "0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65",
+      "wallet": "0x402B0Aa6C77aEDbF0781e7039Fa7f107B03Fef34",
+      "cardId": "3",
+      "geo": "FR-69",
+      "ircScoreBps": "5052",
+      "iceScoreBps": "5015",
+      "ownStakedAlze": "250000000000000000000",
+      "delegatedStakeAlze": "100000000000000000000",
+      "isCountedInDiversity": false
+    },
+    {
+      "memberType": "CONTEMPORARY_ART_NETWORK",
+      "address": "0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc",
+      "wallet": "0xa8f232243339e582baD282E5e9d247C8925D2d45",
+      "cardId": "4",
+      "geo": "BE-BRU",
+      "ircScoreBps": "5000",
+      "iceScoreBps": "5000",
+      "ownStakedAlze": "0",
+      "delegatedStakeAlze": "0",
+      "isCountedInDiversity": false
+    },
+    {
+      "memberType": "CULTURAL_MEDIATOR",
+      "address": "0x976EA74026E726554dB657fA54763abd0C3a0aa9",
+      "wallet": "0xee68aC4a6F02581A04e527A22438575aBc53E2A1",
+      "cardId": "5",
+      "geo": "FR-13",
+      "ircScoreBps": "5082",
+      "iceScoreBps": "5170",
+      "ownStakedAlze": "0",
+      "delegatedStakeAlze": "0",
+      "isCountedInDiversity": true
+    },
+    {
+      "memberType": "CURATOR",
+      "address": "0x14dC79964da2C08b23698B3D3cc7Ca32193d9955",
+      "wallet": "0xbE226809C13a9504add52BEc00c19Cb10A71c7fc",
+      "cardId": "6",
+      "geo": "DE-BE",
+      "ircScoreBps": "5192",
+      "iceScoreBps": "5045",
+      "ownStakedAlze": "300000000000000000000",
+      "delegatedStakeAlze": "60000000000000000000",
+      "isCountedInDiversity": true
+    },
+    {
+      "memberType": "INSTITUTIONAL_OPERATOR",
+      "address": "0x23618e81E3f5cdF7f54C3d65f7FBc0aBf5B21E8f",
+      "wallet": "0xfB47a524297B557aAE344DC4e3e0219F3F9736A4",
+      "cardId": "7",
+      "geo": "FR-75",
+      "ircScoreBps": "5007",
+      "iceScoreBps": "5015",
+      "ownStakedAlze": "1100000000000000000000",
+      "delegatedStakeAlze": "0",
+      "isCountedInDiversity": false
+    },
+    {
+      "memberType": "JOURNALIST",
+      "address": "0xa0Ee7A142d267C1f36714E4a8F75612F20a79720",
+      "wallet": "0x3c487aadEF34C2ACEdF2778060A2eD385F918529",
+      "cardId": "8",
+      "geo": "IT-25",
+      "ircScoreBps": "5000",
+      "iceScoreBps": "5000",
+      "ownStakedAlze": "0",
+      "delegatedStakeAlze": "0",
+      "isCountedInDiversity": false
+    },
+    {
+      "memberType": "MEMBER",
+      "address": "0xBcd4042DE499D14e55001CcbB24a551F3b954096",
+      "wallet": "0x17509519Ad1D0cB276e7800bea1Bacd26921A758",
+      "cardId": "9",
+      "geo": "FR-2A",
+      "ircScoreBps": "5105",
+      "iceScoreBps": "5215",
+      "ownStakedAlze": "200000000000000000000",
+      "delegatedStakeAlze": "0",
+      "isCountedInDiversity": true
+    },
+    {
+      "memberType": "PRIVATE_OPERATOR",
+      "address": "0x71bE63f3384f5fb98995898A86B02Fb2426c5788",
+      "wallet": "0x2E7B7c64212f7B62BD4Fd21356048F553A4dA657",
+      "cardId": "10",
+      "geo": "ES-MD",
+      "ircScoreBps": "5015",
+      "iceScoreBps": "5030",
+      "ownStakedAlze": "0",
+      "delegatedStakeAlze": "0",
+      "isCountedInDiversity": false
+    },
+    {
+      "memberType": "RESEARCHER",
+      "address": "0xFABB0ac9d68B0B445fB7357272Ff202C5651694a",
+      "wallet": "0x1983C69756308563Ffdef6339A33038b5Af8AbfB",
+      "cardId": "11",
+      "geo": "PT",
+      "ircScoreBps": "5082",
+      "iceScoreBps": "5030",
+      "ownStakedAlze": "0",
+      "delegatedStakeAlze": "0",
+      "isCountedInDiversity": true
+    },
+    {
+      "memberType": "FUNDER",
+      "address": "0x1CBd3b2770909D4e10f157cABC84C7264073C9Ec",
+      "certificateId": "1",
+      "contributionAlze": "1500000000000000000000"
+    }
+  ]
+}

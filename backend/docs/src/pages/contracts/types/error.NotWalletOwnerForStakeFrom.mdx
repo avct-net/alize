@@ -1,0 +1,20 @@
+---
+title: "NotWalletOwnerForStakeFrom"
+description: "Thrown when stakeFrom is called by an address that does not own the payer AlizeWallet."
+---
+
+# NotWalletOwnerForStakeFrom
+
+Thrown when stakeFrom is called by an address that does not own the payer AlizeWallet.
+
+```solidity
+error NotWalletOwnerForStakeFrom(address caller, address payer);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| caller | `address` | Calling EOA address. |
+| payer | `address` | AlizeWallet address. |
+

@@ -1,0 +1,20 @@
+---
+title: "InvalidBudgetPeriod"
+description: "Thrown when configuring a budget with periodStart >= periodEnd."
+---
+
+# InvalidBudgetPeriod
+
+Thrown when configuring a budget with periodStart >= periodEnd.
+
+```solidity
+error InvalidBudgetPeriod(uint64 periodStart, uint64 periodEnd);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| periodStart | `uint64` | Proposed period start timestamp. |
+| periodEnd | `uint64` | Proposed period end timestamp. |
+

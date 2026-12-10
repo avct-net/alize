@@ -1,0 +1,24 @@
+{
+  "id": "card-891",
+  "address": "0x648687205BF8F42Fb6182490EC95e1107B1B640a",
+  "cardId": "891",
+  "memberType": 7,
+  "name": "MUSEE45",
+  "sigle": "MUS45",
+  "countryCode": "FR",
+  "departmentCode": "45",
+  "departmentName": "Loiret",
+  "regionName": "Centre-Val de Loire",
+  "postalCode": "45100",
+  "communeName": "Orléans",
+  "coordinates": [
+    1.9122,
+    47.8734
+  ],
+  "images": [
+    "/venues/cacn-1.svg"
+  ],
+  "description": "",
+  "isBoostable": true,
+  "createdAt": "2026-12-06T23:25:15.379Z"
+}

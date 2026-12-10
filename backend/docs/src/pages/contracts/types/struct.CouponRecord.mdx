@@ -1,0 +1,43 @@
+---
+title: "CouponRecord"
+description: "Stored record for each allocated support coupon enabling exact reversal/refund accounting."
+---
+
+# CouponRecord
+
+Stored record for each allocated support coupon enabling exact reversal/refund accounting.
+
+```solidity
+struct CouponRecord {
+    address buyer;
+    address beneficiary;
+    bytes32 projectId;
+    uint256 alzeAmount;
+    uint256 targetShare;
+    uint256 boostShare;
+    uint256 foundationShare;
+    uint64 allocatedAt;
+    CouponTargetKind kind;
+    CouponStatus status;
+    bool impactCorrected;
+    CouponGeoAttribution geo;
+}
+```
+
+**Properties**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| buyer | `address` |  |
+| beneficiary | `address` |  |
+| projectId | `bytes32` |  |
+| alzeAmount | `uint256` |  |
+| targetShare | `uint256` |  |
+| boostShare | `uint256` |  |
+| foundationShare | `uint256` |  |
+| allocatedAt | `uint64` |  |
+| kind | `CouponTargetKind` |  |
+| status | `CouponStatus` |  |
+| impactCorrected | `bool` |  |
+| geo | `CouponGeoAttribution` |  |
+

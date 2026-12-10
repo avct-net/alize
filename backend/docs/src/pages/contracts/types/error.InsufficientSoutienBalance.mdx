@@ -1,0 +1,20 @@
+---
+title: "InsufficientSoutienBalance"
+description: "Thrown when reclaiming more than the patron's retained delegated balance."
+---
+
+# InsufficientSoutienBalance
+
+Thrown when reclaiming more than the patron's retained delegated balance.
+
+```solidity
+error InsufficientSoutienBalance(uint256 available, uint256 requested);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| available | `uint256` | Retained balance available to reclaim. |
+| requested | `uint256` | Requested reclaim amount. |
+

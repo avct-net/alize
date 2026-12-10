@@ -1,0 +1,19 @@
+---
+title: "InvalidCouponTarget"
+description: "Thrown when a coupon target is invalid (zero address, self-support, or project owner buying own project)."
+---
+
+# InvalidCouponTarget
+
+Thrown when a coupon target is invalid (zero address, self-support, or project owner buying own project).
+
+```solidity
+error InvalidCouponTarget(address target);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| target | `address` | Invalid target address. |
+

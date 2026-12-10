@@ -1,0 +1,32 @@
+[Unit]
+Description=Alize Chain Frontend (Next.js)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=alize
+Group=alize
+WorkingDirectory=/opt/alize-frontend
+Environment=NODE_ENV=production
+Environment=PORT=3000
+Environment=HOSTNAME=127.0.0.1
+ExecStart=/usr/bin/npm run start -- -H 127.0.0.1 -p 3000
+Restart=always
+RestartSec=5
+KillSignal=SIGTERM
+TimeoutStopSec=20
+
+# Durcissement systemd (lecture seule hors /opt/alize-frontend/data)
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/alize-frontend/data
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=alize-frontend
+
+[Install]
+WantedBy=multi-user.target

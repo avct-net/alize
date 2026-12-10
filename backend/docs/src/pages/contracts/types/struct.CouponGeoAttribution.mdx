@@ -1,0 +1,33 @@
+---
+title: "CouponGeoAttribution"
+description: "Snapshot of geographic attributions captured at coupon allocation for immutable corrections."
+---
+
+# CouponGeoAttribution
+
+Snapshot of geographic attributions captured at coupon allocation for immutable corrections.
+
+<i>
+
+Packed into 10 bytes inside a single EVM storage slot.
+
+</i>
+
+```solidity
+struct CouponGeoAttribution {
+    bytes2 ircCountryCode;
+    bytes3 ircSubdivisionCode;
+    bytes2 iceCountryCode;
+    bytes3 iceSubdivisionCode;
+}
+```
+
+**Properties**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| ircCountryCode | `bytes2` |  |
+| ircSubdivisionCode | `bytes3` |  |
+| iceCountryCode | `bytes2` |  |
+| iceSubdivisionCode | `bytes3` |  |
+

@@ -1,0 +1,35 @@
+---
+title: "CouponProject"
+description: "Project record eligible to receive targeted support coupons."
+---
+
+# CouponProject
+
+Project record eligible to receive targeted support coupons.
+
+```solidity
+struct CouponProject {
+    CouponProjectType projectType;
+    CouponProjectStatus status;
+    address owner;
+    address payout;
+    uint64 supportEndsAt;
+    uint256 escrowed;
+    bytes2 projectCountryCode;
+    bytes3 projectSubdivisionCode;
+}
+```
+
+**Properties**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| projectType | `CouponProjectType` |  |
+| status | `CouponProjectStatus` |  |
+| owner | `address` |  |
+| payout | `address` |  |
+| supportEndsAt | `uint64` |  |
+| escrowed | `uint256` |  |
+| projectCountryCode | `bytes2` |  |
+| projectSubdivisionCode | `bytes3` |  |
+

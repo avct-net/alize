@@ -1,0 +1,24 @@
+{
+  "id": "card-531",
+  "address": "0x8626f6940E2eb28930eFb4CeF49B2d1F2C9C1199",
+  "cardId": "531",
+  "memberType": 2,
+  "name": "Lise",
+  "sigle": "LISE",
+  "countryCode": "FR",
+  "departmentCode": "43",
+  "departmentName": "Haute-Loire",
+  "regionName": "Auvergne-Rhône-Alpes",
+  "postalCode": "43100",
+  "communeName": "Brioude",
+  "coordinates": [
+    3.3847,
+    45.2968
+  ],
+  "images": [
+    "/venues/cacn-1.svg"
+  ],
+  "description": "",
+  "isBoostable": false,
+  "createdAt": "2026-12-04T17:13:16.836Z"
+}

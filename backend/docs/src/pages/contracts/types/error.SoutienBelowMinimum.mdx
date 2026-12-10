@@ -1,0 +1,20 @@
+---
+title: "SoutienBelowMinimum"
+description: "Thrown when a free soutien deposit is strictly below minSoutienAmount."
+---
+
+# SoutienBelowMinimum
+
+Thrown when a free soutien deposit is strictly below minSoutienAmount.
+
+```solidity
+error SoutienBelowMinimum(uint256 provided, uint256 minimum);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| provided | `uint256` | Provided deposit amount. |
+| minimum | `uint256` | Configured minimum soutien amount. |
+

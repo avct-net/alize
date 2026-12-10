@@ -1,0 +1,20 @@
+---
+title: "InsufficientRewardReserve"
+description: "Thrown when configured reward distributions or reserve transfers exceed available reserve."
+---
+
+# InsufficientRewardReserve
+
+Thrown when configured reward distributions or reserve transfers exceed available reserve.
+
+```solidity
+error InsufficientRewardReserve(uint256 available, uint256 requested);
+```
+
+**Parameters**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| available | `uint256` | Available reserve balance. |
+| requested | `uint256` | Required or requested amount. |
+

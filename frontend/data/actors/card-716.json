@@ -1,0 +1,25 @@
+{
+  "id": "card-716",
+  "address": "0xc5F856beF17Ca2b8Af6b8769A845632A1BD8fD42",
+  "cardId": "716",
+  "memberType": 6,
+  "name": "VIN59200",
+  "sigle": "VIN58200",
+  "countryCode": "FR",
+  "departmentCode": "58",
+  "departmentName": "Nièvre",
+  "regionName": "Bourgogne-Franche-Comté",
+  "postalCode": "58200",
+  "communeName": "Alligny-Cosne",
+  "coordinates": [
+    3.0726,
+    47.4463
+  ],
+  "images": [
+    "/venues/cacn-1.svg"
+  ],
+  "description": "",
+  "isBoostable": false,
+  "isActive": true,
+  "createdAt": "2026-12-10T14:16:33.622Z"
+}

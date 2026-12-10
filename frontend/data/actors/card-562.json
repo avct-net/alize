@@ -1,0 +1,24 @@
+{
+  "id": "card-562",
+  "address": "0x8626f6940E2eb28930eFb4CeF49B2d1F2C9C1199",
+  "cardId": "562",
+  "memberType": 7,
+  "name": "Musée 43100",
+  "sigle": "M43100",
+  "countryCode": "FR",
+  "departmentCode": "43",
+  "departmentName": "Haute-Loire",
+  "regionName": "Auvergne-Rhône-Alpes",
+  "postalCode": "43100",
+  "communeName": "Brioude",
+  "coordinates": [
+    3.3847,
+    45.2968
+  ],
+  "images": [
+    "/venues/cacn-1.svg"
+  ],
+  "description": "",
+  "isBoostable": true,
+  "createdAt": "2026-12-04T17:34:02.745Z"
+}
