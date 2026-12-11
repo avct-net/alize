@@ -26,19 +26,34 @@ import {
   Vault,
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
-import { zeroAddress } from "viem";
-import { useAccount, useReadContract, useSignTypedData } from "wagmi";
+import { zeroAddress, type Address, type Hex } from "viem";
+import {
+  useAccount,
+  usePublicClient,
+  useReadContract,
+  useSignTypedData,
+} from "wagmi";
 import { useTheme } from "@/components/ThemeProvider";
 import { useI18n } from "@/i18n/I18nProvider";
+import {
+  deriveAASessionOwner,
+  resolveRealSmartAccountAddress,
+} from "@/lib/aaClient";
 import type { AuthSession, StoredMembership } from "@/lib/authAccount";
 import {
+  AA_CONFIG,
   ACTION_VALIDATOR_TYPES,
   CONTRACT_ADDRESSES,
   DEFAULT_ADMIN_ROLE_HASH,
+  MEMBERSHIP_CARD_ABI,
   MEMBERSHIP_REGISTRY_ABI,
   MODERATOR_ROLE_HASH,
   RESILIENCE_INDEX_ABI,
 } from "@/lib/contracts";
+import {
+  ACTION_SERVICE_OPTIONS,
+  formatActionValidatorError,
+} from "@/lib/qrPayload";
 import {
   encodeCountryCode,
   encodeRegionCode,
@@ -63,6 +78,7 @@ import {
   QrScannerPanel,
   type RecordedActivityItem,
 } from "./QrScannerPanel";
+import { ActiveCampaignSection } from "./ActiveCampaignSection";
 import { RegionalNewsSection } from "./RegionalNewsSection";
 import { activeChainId, ensureActiveChainInWallet } from "@/lib/wagmi";
 
@@ -143,7 +159,10 @@ export function DAppShell({
   const { locale, setLocale, t } = useI18n();
   const { theme, setTheme } = useTheme();
   const { isConnected } = useAccount();
+  const publicClient = usePublicClient({ chainId: activeChainId });
   const { signTypedDataAsync, isPending: isSigning } = useSignTypedData();
+  const [selectedDynamicServiceId, setSelectedDynamicServiceId] = useState(1);
+  const [signingDynamicQr, setSigningDynamicQr] = useState(false);
 
   const [activeTab, setActiveTab] = useState<DAppTab>("home");
   const [homeView, setHomeView] = useState<
@@ -376,6 +395,10 @@ export function DAppShell({
       }
       return next;
     });
+    if (item.mode === "onchain") {
+      void refetchIrc();
+      void refetchIce();
+    }
   };
 
   const typeMeta = getMemberTypeMeta(membership.memberType);
@@ -399,11 +422,15 @@ export function DAppShell({
   });
 
   const activityIrcDelta = scannedActivities.reduce((sum, item) => {
-    if (item.actionKind === "NEWS_PUBLISH") return sum;
+    if (item.actionKind === "NEWS_PUBLISH" || item.mode === "onchain") {
+      return sum;
+    }
     return sum + (item.actionKind === "NEWS_SHARE" ? 0.8 : 1.0);
   }, 0);
   const activityIceDelta = scannedActivities.reduce((sum, item) => {
-    if (item.actionKind === "NEWS_PUBLISH") return sum;
+    if (item.actionKind === "NEWS_PUBLISH" || item.mode === "onchain") {
+      return sum;
+    }
     return sum + (item.actionKind === "NEWS_SHARE" ? 1.2 : 1.5);
   }, 0);
 
@@ -442,48 +469,100 @@ export function DAppShell({
 
   const handleGenerateDynamicQr = async () => {
     setSignError(null);
+    setSigningDynamicQr(true);
     const nowSec = Math.floor(Date.now() / 1000);
     const deadline = nowSec + 300;
     const nonce = BigInt(nowSec * 1000 + Math.floor(Math.random() * 999));
 
-    const requestMessage = {
-      member: membership.memberAddress,
-      cardId: BigInt(membership.cardId),
-      serviceId: 1n,
-      venue: zeroAddress,
-      location: {
-        countryCode: encodeCountryCode(membership.location.countryCode),
-        regionCode: encodeRegionCode(
-          membership.location.regionCode ??
-            resolveRegionCode(
-              membership.location.countryCode,
-              membership.location.departmentCode,
-            ),
-        ),
-        subdivisionCode: encodeSubdivisionCode(
-          membership.location.departmentCode,
-        ),
-      },
-      nonce,
-      deadline: BigInt(deadline),
-    };
-
     try {
-      let signature = "0x_AA_POC_SIGNATURE";
-      if (session.authMethod === "metamask" && isConnected) {
+      const aaIdentifier = `${session.authMethod}:${session.email || session.address}`;
+      let memberAddress: Address = membership.memberAddress;
+
+      if (
+        session.authMethod !== "metamask" &&
+        AA_CONFIG.isConfigured &&
+        publicClient
+      ) {
+        const resolved = await resolveRealSmartAccountAddress(
+          publicClient,
+          aaIdentifier,
+        );
+        memberAddress = resolved.smartAccountAddress;
+      }
+
+      let cardId = BigInt(membership.cardId || "0");
+      if (publicClient) {
+        try {
+          const onChainCardId = await publicClient.readContract({
+            address: CONTRACT_ADDRESSES.MembershipCard,
+            abi: MEMBERSHIP_CARD_ABI,
+            functionName: "cardOf",
+            args: [memberAddress],
+          });
+          if (onChainCardId > 0n) {
+            cardId = onChainCardId;
+          }
+        } catch {
+          // Keep stored cardId
+        }
+      }
+
+      const requestMessage = {
+        member: memberAddress,
+        cardId,
+        serviceId: BigInt(selectedDynamicServiceId),
+        venue: zeroAddress,
+        location: {
+          countryCode: encodeCountryCode(membership.location.countryCode),
+          regionCode: encodeRegionCode(
+            membership.location.regionCode ??
+              resolveRegionCode(
+                membership.location.countryCode,
+                membership.location.departmentCode,
+              ),
+          ),
+          subdivisionCode: encodeSubdivisionCode(
+            membership.location.departmentCode,
+          ),
+        },
+        nonce,
+        deadline: BigInt(deadline),
+      };
+
+      const domain = {
+        name: "AlizeActionValidator",
+        version: "1",
+        chainId: activeChainId,
+        verifyingContract: CONTRACT_ADDRESSES.ActionValidator,
+      } as const;
+
+      let signature: Hex;
+      if (session.authMethod === "metamask") {
+        if (!isConnected) {
+          throw new Error(
+            "Connectez MetaMask pour signer votre QR Code dynamique EIP-712.",
+          );
+        }
         await ensureActiveChainInWallet();
         signature = await signTypedDataAsync({
-          domain: {
-            name: "AlizeActionValidator",
-            version: "1",
-            chainId: activeChainId,
-            verifyingContract: CONTRACT_ADDRESSES.ActionValidator,
-          },
+          domain,
+          types: ACTION_VALIDATOR_TYPES,
+          primaryType: "AccessRequest",
+          message: requestMessage,
+        });
+      } else {
+        const owner = deriveAASessionOwner(aaIdentifier);
+        signature = await owner.signTypedData({
+          domain,
           types: ACTION_VALIDATOR_TYPES,
           primaryType: "AccessRequest",
           message: requestMessage,
         });
       }
+
+      const svcOpt = ACTION_SERVICE_OPTIONS.find(
+        (s) => s.serviceId === selectedDynamicServiceId,
+      );
 
       setDynamicDeadline(deadline);
       setDynamicQrPayload(
@@ -500,12 +579,21 @@ export function DAppShell({
             deadline: requestMessage.deadline.toString(),
           },
           signature,
+          meta: {
+            memberName: membership.name,
+            serviceLabel: svcOpt
+              ? locale === "fr"
+                ? svcOpt.labelFr
+                : svcOpt.labelEn
+              : `Service #${selectedDynamicServiceId}`,
+            locationLabel: `${membership.location.countryCode}-${membership.location.departmentCode || "NAT"}`,
+          },
         }),
       );
     } catch (err) {
-      setSignError(
-        err instanceof Error ? err.message : "Signature EIP-712 annulée.",
-      );
+      setSignError(formatActionValidatorError(err));
+    } finally {
+      setSigningDynamicQr(false);
     }
   };
 
@@ -529,6 +617,7 @@ export function DAppShell({
   }[] = [
     { id: "directory", label: t("dapp.ecosystem.menu.directoryTitle") },
     { id: "news", label: t("dapp.ecosystem.menu.newsTitle") },
+    { id: "campaign", label: t("dapp.ecosystem.menu.campaignTitle") },
     { id: "sponsorship", label: t("dapp.ecosystem.menu.sponsorshipTitle") },
     { id: "irc", label: t("dapp.home.ircLabel") },
     { id: "icc", label: t("dapp.home.iceLabel") },
@@ -1557,6 +1646,15 @@ export function DAppShell({
               }}
             />
 
+            {/* Active campaign strip built on the exact same layout */}
+            <ActiveCampaignSection
+              membership={membership}
+              onSeeAll={() => {
+                setActiveTab("ecosystem");
+                setEcosystemSection("campaign");
+              }}
+            />
+
             {/* Desktop quick links to Ecosystem News & Directory */}
             <div className="hidden grid-cols-2 gap-4 lg:grid">
               <button
@@ -1693,6 +1791,27 @@ export function DAppShell({
                   </>
                 ) : (
                   <>
+                    <div className="mb-4 w-full">
+                      <label className="mb-1.5 block text-xs font-medium text-neutral-600 dark:text-neutral-300">
+                        {t("dapp.qr.dynamicServiceLabel")}
+                      </label>
+                      <select
+                        value={selectedDynamicServiceId}
+                        onChange={(e) => {
+                          setSelectedDynamicServiceId(Number(e.target.value));
+                          setDynamicQrPayload(null);
+                          setDynamicDeadline(null);
+                        }}
+                        className="w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-xs text-neutral-900 outline-none focus:border-neutral-900 dark:border-neutral-700 dark:bg-neutral-800 dark:text-white"
+                      >
+                        {ACTION_SERVICE_OPTIONS.map((opt) => (
+                          <option key={opt.serviceId} value={opt.serviceId}>
+                            {locale === "fr" ? opt.labelFr : opt.labelEn}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
                     {dynamicQrPayload ? (
                       <>
                         <div className="rounded-2xl bg-white p-3 shadow-xs">
@@ -1725,12 +1844,12 @@ export function DAppShell({
 
                     <button
                       type="button"
-                      disabled={isSigning}
+                      disabled={isSigning || signingDynamicQr}
                       onClick={handleGenerateDynamicQr}
                       className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-black px-4 py-2.5 text-xs font-medium text-white transition hover:bg-neutral-800 disabled:opacity-50 dark:bg-white dark:text-black"
                     >
                       <RefreshCw
-                        className={`h-3.5 w-3.5 ${isSigning ? "animate-spin" : ""}`}
+                        className={`h-3.5 w-3.5 ${isSigning || signingDynamicQr ? "animate-spin" : ""}`}
                       />
                       <span>
                         {dynamicQrPayload

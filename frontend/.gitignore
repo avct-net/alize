@@ -7,3 +7,4 @@ out
 *.tsbuildinfo
 next-env.d.ts
 data/admin-credentials.json
+docs

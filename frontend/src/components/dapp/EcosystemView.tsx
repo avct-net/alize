@@ -9,19 +9,27 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Flag,
   HeartHandshake,
   Loader2,
   MapPin,
   Megaphone,
   Search,
   Share2,
+  ShieldCheck,
   Sparkles,
   Star,
+  Target,
+  Ticket,
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { useI18n } from "@/i18n/I18nProvider";
 import type { PublicActorRecord } from "@/lib/actors";
 import type { StoredMembership } from "@/lib/authAccount";
+import {
+  buildCampaignHighlightCards,
+  type ActiveCampaignData,
+} from "@/lib/campaignTypes";
 import { resolveRegionCode } from "@/lib/geo";
 import { getMemberTypeMeta, MemberTypeId } from "@/lib/memberTypes";
 import {
@@ -30,6 +38,7 @@ import {
   type NewsItem,
   type NewsType,
 } from "@/lib/newsTypes";
+import { buildNewsActionQrPayload } from "@/lib/qrPayload";
 import { generateSimulatedRating } from "@/lib/rating";
 import type { RecordedActivityItem } from "./QrScannerPanel";
 
@@ -37,6 +46,7 @@ export type EcosystemSection =
   | "main"
   | "directory"
   | "news"
+  | "campaign"
   | "sponsorship"
   | "irc"
   | "icc";
@@ -108,6 +118,9 @@ export function EcosystemView({
   // Dynamic published news
   const [newsItems, setNewsItems] = useState<NewsItem[]>([]);
   const [loadingNews, setLoadingNews] = useState(true);
+  const [activeCampaign, setActiveCampaign] =
+    useState<ActiveCampaignData | null>(null);
+  const [loadingCampaign, setLoadingCampaign] = useState(true);
   const [sharingNewsId, setSharingNewsId] = useState<string | null>(null);
   const [shareToast, setShareToast] = useState<{
     id: string;
@@ -211,6 +224,29 @@ export function EcosystemView({
       }
     }
     loadNews();
+    return () => {
+      cancelled = true;
+    };
+  }, [section]);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadCampaign() {
+      setLoadingCampaign(true);
+      try {
+        const res = await fetch("/api/campaign", { cache: "no-store" });
+        if (!res.ok) return;
+        const data = (await res.json()) as { campaign?: ActiveCampaignData };
+        if (!cancelled && data.campaign) {
+          setActiveCampaign(data.campaign);
+        }
+      } catch {
+        // Keep current campaign gracefully
+      } finally {
+        if (!cancelled) setLoadingCampaign(false);
+      }
+    }
+    loadCampaign();
     return () => {
       cancelled = true;
     };
@@ -390,6 +426,15 @@ export function EcosystemView({
         title: t("dapp.ecosystem.menu.newsTitle"),
         subtitle: t("dapp.ecosystem.menu.newsSubtitle"),
         badge: newsItems.length > 0 ? String(newsItems.length) : undefined,
+      },
+      {
+        key: "campaign" as const,
+        icon: Flag,
+        title: t("dapp.ecosystem.menu.campaignTitle"),
+        subtitle: t("dapp.ecosystem.menu.campaignSubtitle"),
+        badge: activeCampaign
+          ? `#${activeCampaign.campaignId}`
+          : "#1",
       },
       {
         key: "sponsorship" as const,
@@ -795,12 +840,7 @@ export function EcosystemView({
                         <div className="flex items-center gap-2.5">
                           <span className="inline-flex rounded bg-white p-0.5 ring-1 ring-neutral-200/80 dark:ring-neutral-700">
                             <QRCodeSVG
-                              value={JSON.stringify({
-                                kind: "alize_news",
-                                newsId: item.id,
-                                venue: item.authorAddress,
-                                irc: item.authorIrcScore ?? 50,
-                              })}
+                              value={buildNewsActionQrPayload(item)}
                               size={24}
                               level="L"
                               bgColor="#ffffff"
@@ -853,6 +893,285 @@ export function EcosystemView({
                 );
               })}
             </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // 2 bis. CAMPAGNE EN COURS
+  if (section === "campaign") {
+    const campaignCards = activeCampaign
+      ? buildCampaignHighlightCards(activeCampaign, {
+          countryCode: membership.location.countryCode,
+          regionCode: membership.location.regionCode,
+          departmentCode: membership.location.departmentCode,
+        })
+      : [];
+    const actionCards = campaignCards.filter(
+      (c) => c.kind === "campaign_action",
+    );
+    const series1 = activeCampaign?.series[0];
+    const campaignPct = activeCampaign
+      ? activeCampaign.split.campaignShareBps / 100
+      : 80;
+    const foundationPct = activeCampaign
+      ? activeCampaign.split.foundationShareBps / 100
+      : 10;
+    const stakingPct = activeCampaign
+      ? activeCampaign.split.stakingShareBps / 100
+      : 10;
+
+    return (
+      <div className="flex flex-col">
+        <SubViewHeader
+          title={t("dapp.ecosystem.menu.campaignTitle")}
+          onBack={() => onSelectSection("main")}
+        />
+        <div className="space-y-4 px-4 py-4 lg:mx-auto lg:w-full lg:max-w-5xl lg:px-8 lg:py-6">
+          {loadingCampaign && !activeCampaign ? (
+            <div className="flex items-center justify-center py-10 text-xs text-neutral-500">
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              {t("common.loading")}
+            </div>
+          ) : (
+            <>
+              {/* Hero card */}
+              <div className="rounded-2xl bg-neutral-950 p-5 text-white dark:border dark:border-neutral-800 dark:bg-neutral-900">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#14C0EB]">
+                    <Flag className="h-4 w-4" />
+                    <span>
+                      {t("dapp.ecosystem.campaign.badgeActive", {
+                        id: activeCampaign?.campaignId ?? 1,
+                      })}
+                    </span>
+                  </span>
+                  <span className="rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300">
+                    {activeCampaign?.status ?? "ACTIVE"}
+                  </span>
+                </div>
+
+                <h2 className="mt-2.5 text-lg font-bold tracking-tight">
+                  {t("dapp.ecosystem.campaign.heroTitle")}
+                </h2>
+                <p className="mt-1 text-xs leading-relaxed text-neutral-300">
+                  {t("dapp.ecosystem.campaign.heroSubtitle")}
+                </p>
+
+                <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                  <div className="rounded-xl bg-white/10 p-3">
+                    <div className="text-[10px] text-neutral-400">
+                      {t("dapp.ecosystem.campaign.metricEurRaised")}
+                    </div>
+                    <div className="mt-0.5 text-base font-bold tabular-nums">
+                      {Math.round(activeCampaign?.eurRaised ?? 0)} €
+                    </div>
+                  </div>
+                  <div className="rounded-xl bg-white/10 p-3">
+                    <div className="text-[10px] text-neutral-400">
+                      {t("dapp.ecosystem.campaign.metricAlzeStaked")}
+                    </div>
+                    <div className="mt-0.5 text-base font-bold tabular-nums">
+                      {Math.round(activeCampaign?.alzeStakedTotal ?? 0)} ALZE
+                    </div>
+                  </div>
+                  <div className="rounded-xl bg-white/10 p-3">
+                    <div className="text-[10px] text-neutral-400">
+                      {t("dapp.ecosystem.campaign.metricCouponsSold")}
+                    </div>
+                    <div className="mt-0.5 text-base font-bold tabular-nums">
+                      {activeCampaign?.metrics.couponsSold ?? 0}
+                    </div>
+                  </div>
+                  <div className="rounded-xl bg-white/10 p-3">
+                    <div className="text-[10px] text-neutral-400">
+                      {t("dapp.ecosystem.campaign.metricDaoReady")}
+                    </div>
+                    <div className="mt-0.5 text-base font-bold tabular-nums">
+                      {activeCampaign?.metrics.daoReadyStructuresCount ?? 0}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Phase 1 Objectives */}
+              <div className="space-y-3 rounded-2xl border border-neutral-100 bg-white p-4 shadow-[0_4px_16px_rgba(0,0,0,0.04)] dark:border-neutral-800 dark:bg-neutral-900 dark:shadow-none">
+                <div className="flex items-center gap-2 text-xs font-semibold text-neutral-900 dark:text-white">
+                  <Target className="h-4 w-4 text-[#00A4EB] dark:text-[#14C0EB]" />
+                  <span>{t("dapp.ecosystem.campaign.objectivesTitle")}</span>
+                </div>
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  <div className="rounded-xl bg-neutral-50 p-3 dark:bg-neutral-800/70">
+                    <div className="text-xs font-bold text-neutral-950 dark:text-white">
+                      {t("dapp.ecosystem.campaign.goal1Title")}
+                    </div>
+                    <p className="mt-1 text-[11px] leading-relaxed text-neutral-600 dark:text-neutral-300">
+                      {t("dapp.ecosystem.campaign.goal1Desc")}
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-neutral-50 p-3 dark:bg-neutral-800/70">
+                    <div className="text-xs font-bold text-neutral-950 dark:text-white">
+                      {t("dapp.ecosystem.campaign.goal2Title")}
+                    </div>
+                    <p className="mt-1 text-[11px] leading-relaxed text-neutral-600 dark:text-neutral-300">
+                      {t("dapp.ecosystem.campaign.goal2Desc")}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Model B Split + Series #1 */}
+              <div className="grid gap-4 lg:grid-cols-2">
+                <div className="space-y-3 rounded-2xl border border-neutral-100 bg-white p-4 shadow-[0_4px_16px_rgba(0,0,0,0.04)] dark:border-neutral-800 dark:bg-neutral-900 dark:shadow-none">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-neutral-900 dark:text-white">
+                      <ShieldCheck className="h-4 w-4 text-[#00A4EB] dark:text-[#14C0EB]" />
+                      <span>{t("dapp.ecosystem.campaign.splitTitle")}</span>
+                    </div>
+                    <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[10px] font-semibold text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+                      {campaignPct} / {foundationPct} / {stakingPct}%
+                    </span>
+                  </div>
+
+                  <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-neutral-100 dark:bg-neutral-800">
+                    <div
+                      className="h-full bg-[#00A4EB] dark:bg-[#14C0EB]"
+                      style={{ width: `${campaignPct}%` }}
+                    />
+                    <div
+                      className="h-full bg-neutral-900 dark:bg-white"
+                      style={{ width: `${foundationPct}%` }}
+                    />
+                    <div
+                      className="h-full bg-emerald-500"
+                      style={{ width: `${stakingPct}%` }}
+                    />
+                  </div>
+
+                  <ul className="space-y-1.5 text-[11px] text-neutral-600 dark:text-neutral-300">
+                    <li>
+                      •{" "}
+                      {t("dapp.ecosystem.campaign.splitCampaign", {
+                        pct: campaignPct,
+                      })}
+                    </li>
+                    <li>
+                      •{" "}
+                      {t("dapp.ecosystem.campaign.splitFoundation", {
+                        pct: foundationPct,
+                      })}
+                    </li>
+                    <li>
+                      •{" "}
+                      {t("dapp.ecosystem.campaign.splitStaking", {
+                        pct: stakingPct,
+                      })}
+                    </li>
+                  </ul>
+                  <p className="text-[10px] text-neutral-400">
+                    {t("dapp.ecosystem.campaign.daoGovernanceNote")}
+                  </p>
+                </div>
+
+                {/* Active coupon series */}
+                <div className="space-y-3 rounded-2xl border border-neutral-100 bg-white p-4 shadow-[0_4px_16px_rgba(0,0,0,0.04)] dark:border-neutral-800 dark:bg-neutral-900 dark:shadow-none">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-neutral-900 dark:text-white">
+                      <Ticket className="h-4 w-4 text-[#00A4EB] dark:text-[#14C0EB]" />
+                      <span>{t("dapp.ecosystem.campaign.seriesTitle")}</span>
+                    </div>
+                    <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400">
+                      {series1?.active
+                        ? t("dapp.ecosystem.campaign.seriesActive")
+                        : t("dapp.ecosystem.campaign.seriesInactive")}
+                    </span>
+                  </div>
+
+                  <div className="rounded-xl bg-neutral-50 p-3 dark:bg-neutral-800/70">
+                    <div className="text-sm font-bold text-neutral-950 dark:text-white">
+                      {t("dapp.ecosystem.campaign.seriesFreeSupport")}
+                    </div>
+                    <div className="mt-1 text-xs text-neutral-600 dark:text-neutral-300">
+                      {t("dapp.ecosystem.campaign.seriesBounds", {
+                        min: series1?.minEur ?? 5,
+                        max: series1?.maxEur ?? 5000,
+                      })}
+                    </div>
+                    <p className="mt-2 text-[11px] leading-relaxed text-neutral-500 dark:text-neutral-400">
+                      {t("dapp.ecosystem.campaign.option2bDesc")}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Scannable Campaign Actions (#10, #11, #12) */}
+              <div className="space-y-2.5">
+                <div className="px-1">
+                  <h3 className="text-sm font-bold text-neutral-950 dark:text-white">
+                    {t("dapp.ecosystem.campaign.actionsTitle")}
+                  </h3>
+                  <p className="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">
+                    {t("dapp.ecosystem.campaign.actionsSubtitle")}
+                  </p>
+                </div>
+
+                <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+                  {actionCards.map((card) => {
+                    const title =
+                      locale === "fr" ? card.titleFr : card.titleEn;
+                    const desc =
+                      locale === "fr" ? card.descriptionFr : card.descriptionEn;
+                    const meta = locale === "fr" ? card.metaFr : card.metaEn;
+
+                    return (
+                      <article
+                        key={card.id}
+                        className="flex flex-col overflow-hidden rounded-2xl border border-neutral-100 bg-white shadow-[0_4px_16px_rgba(0,0,0,0.05)] dark:border-neutral-800 dark:bg-neutral-900 dark:shadow-none"
+                      >
+                        <div className="relative h-28 w-full bg-neutral-100 dark:bg-neutral-800">
+                          <img
+                            src={card.imageUrl}
+                            alt={title}
+                            className="h-full w-full object-cover"
+                          />
+                          <span className="absolute top-2.5 left-2.5 rounded-full bg-black/80 px-2.5 py-0.5 text-[10px] font-semibold text-white">
+                            Service #{card.serviceId}
+                          </span>
+                        </div>
+                        <div className="flex flex-1 flex-col justify-between p-4">
+                          <div>
+                            <h4 className="text-sm font-bold text-neutral-950 dark:text-white">
+                              {title}
+                            </h4>
+                            <div className="mt-0.5 text-[11px] font-medium text-[#00A4EB] dark:text-[#14C0EB]">
+                              {meta}
+                            </div>
+                            <p className="mt-2 text-xs leading-relaxed text-neutral-500 dark:text-neutral-400">
+                              {desc}
+                            </p>
+                          </div>
+                          <div className="mt-3.5 flex items-center justify-between gap-2 border-t border-neutral-100 pt-3 dark:border-neutral-800">
+                            <span className="text-[11px] text-neutral-500 dark:text-neutral-400">
+                              {t("dapp.ecosystem.campaign.scanToValidate")}
+                            </span>
+                            <span className="inline-flex rounded bg-white p-0.5 ring-1 ring-neutral-200/80 dark:ring-neutral-700">
+                              <QRCodeSVG
+                                value={card.qrPayload}
+                                size={32}
+                                level="L"
+                                bgColor="#ffffff"
+                                fgColor="#0a0a0a"
+                              />
+                            </span>
+                          </div>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              </div>
+            </>
           )}
         </div>
       </div>

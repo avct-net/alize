@@ -4,7 +4,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, MapPin, ShieldCheck } from "lucide-react";
 import { AuthStep } from "@/components/auth/AuthStep";
 import { DAppShell } from "@/components/dapp/DAppShell";
-import { VirtualKeyboard } from "@/components/mobile/VirtualKeyboard";
 import { useI18n } from "@/i18n/I18nProvider";
 import { useAuthAccount, type StoredMembership } from "@/lib/authAccount";
 import type { SelectedLocation } from "@/lib/geo";
@@ -69,7 +68,6 @@ export function OnboardingFlow() {
   const [name, setName] = useState("");
   const [sigle, setSigle] = useState("");
   const [profileImageUrl, setProfileImageUrl] = useState<string | null>(null);
-  const [isVirtualKeyboardOpen, setIsVirtualKeyboardOpen] = useState(false);
 
   useEffect(() => {
     return () => {
@@ -438,15 +436,11 @@ export function OnboardingFlow() {
               session={session}
               membership={membership}
               nearbyVenuesCount={nearbyVenuesCount}
-              hideMobileFooter={isVirtualKeyboardOpen}
               onStartNewOnboarding={handleStartNewOnboarding}
               onSignOut={handleSignOut}
             />
           )}
         </div>
-
-        {/* Simulated mobile virtual keyboard (strictly on smartphone viewport < 640px) */}
-        <VirtualKeyboard onVisibilityChange={setIsVirtualKeyboardOpen} />
       </div>
     </main>
   );

@@ -11,15 +11,29 @@ import {
   Loader2,
   Newspaper,
   ScanLine,
+  ShieldCheck,
   Sparkles,
 } from "lucide-react";
-import { useAccount, useSignTypedData, useWriteContract } from "wagmi";
+import { encodeFunctionData, type Address, type Hex } from "viem";
+import {
+  useAccount,
+  usePublicClient,
+  useSignTypedData,
+  useWriteContract,
+} from "wagmi";
 import { useI18n } from "@/i18n/I18nProvider";
+import {
+  deriveAASessionOwner,
+  resolveRealSmartAccountAddress,
+  sendSponsoredAlizeUserOp,
+} from "@/lib/aaClient";
 import type { AuthSession, StoredMembership } from "@/lib/authAccount";
 import {
+  AA_CONFIG,
   ACTION_VALIDATOR_ABI,
   ACTION_VALIDATOR_TYPES,
   CONTRACT_ADDRESSES,
+  MEMBERSHIP_CARD_ABI,
 } from "@/lib/contracts";
 import {
   encodeCountryCode,
@@ -28,8 +42,10 @@ import {
   resolveRegionCode,
 } from "@/lib/geo";
 import {
+  ACTION_SERVICE_OPTIONS,
   DEMO_EXHIBITION_QR,
   DEMO_PRESS_ARTICLE_QR,
+  formatActionValidatorError,
   parseScannedQr,
   type CulturalActionKind,
   type ParsedQrScan,
@@ -56,13 +72,18 @@ interface QrScannerPanelProps {
   onActionRecorded: (item: RecordedActivityItem) => void;
 }
 
+function shortenHash(hash: string): string {
+  return `${hash.slice(0, 10)}…${hash.slice(-6)}`;
+}
+
 export function QrScannerPanel({
   session,
   membership,
   onActionRecorded,
 }: QrScannerPanelProps) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const { isConnected } = useAccount();
+  const publicClient = usePublicClient({ chainId: activeChainId });
   const { signTypedDataAsync } = useSignTypedData();
   const { writeContractAsync } = useWriteContract();
 
@@ -76,6 +97,8 @@ export function QrScannerPanel({
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [scanned, setScanned] = useState<ParsedQrScan | null>(null);
   const [validating, setValidating] = useState(false);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [validatedTxHash, setValidatedTxHash] = useState<string | null>(null);
   const [validatedSuccess, setValidatedSuccess] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
 
@@ -107,6 +130,8 @@ export function QrScannerPanel({
       stopCamera();
       setCameraError(null);
       setValidatedSuccess(false);
+      setValidatedTxHash(null);
+      setStatusMessage(null);
       setValidationError(null);
       setScanned(parseScannedQr(raw));
     },
@@ -142,6 +167,8 @@ export function QrScannerPanel({
     setCameraError(null);
     setScanned(null);
     setValidatedSuccess(false);
+    setValidatedTxHash(null);
+    setStatusMessage(null);
     setValidationError(null);
 
     if (
@@ -160,7 +187,6 @@ export function QrScannerPanel({
       streamRef.current = stream;
       setCameraActive(true);
 
-      // Attach stream once <video> mounts
       requestAnimationFrame(() => {
         const video = videoRef.current;
         if (!video) return;
@@ -212,67 +238,175 @@ export function QrScannerPanel({
     reader.readAsDataURL(file);
   };
 
+  /**
+   * Submits `ActionValidator.validateAction(request, signature)` via:
+   * - ERC-4337 sponsored UserOperation (0 gas) for AA accounts (email / Google / Apple)
+   * - Direct MetaMask `writeContractAsync` for classic EOA accounts
+   */
+  const submitValidateActionOnChain = async (
+    request: {
+      member: Address;
+      cardId: bigint;
+      serviceId: bigint;
+      venue: Address;
+      location: {
+        countryCode: Hex;
+        regionCode: Hex;
+        subdivisionCode: Hex;
+      };
+      nonce: bigint;
+      deadline: bigint;
+    },
+    signature: Hex,
+  ): Promise<Hex> => {
+    if (session.authMethod === "metamask") {
+      if (!isConnected) {
+        throw new Error(
+          "Connectez votre portefeuille MetaMask pour soumettre la transaction on-chain.",
+        );
+      }
+      setStatusMessage("Envoi de la transaction sur Alize L1…");
+      await ensureActiveChainInWallet();
+      const txHash = await writeContractAsync({
+        chainId: activeChainId,
+        address: CONTRACT_ADDRESSES.ActionValidator,
+        abi: ACTION_VALIDATOR_ABI,
+        functionName: "validateAction",
+        args: [request, signature],
+      });
+      if (publicClient) {
+        setStatusMessage("Attente de confirmation on-chain…");
+        await publicClient.waitForTransactionReceipt({ hash: txHash });
+      }
+      return txHash;
+    }
+
+    // Account Abstraction (ERC-4337 v0.7) sponsored path (0 gas via AlizeVerifyingPaymaster)
+    if (!AA_CONFIG.isConfigured || !publicClient) {
+      throw new Error(
+        "Infrastructure ERC-4337 non configurée : impossible d'envoyer validateAction on-chain.",
+      );
+    }
+
+    const aaIdentifier = `${session.authMethod}:${session.email || session.address}`;
+    setStatusMessage("Envoi ERC-4337 sponsorisé (0 gas)…");
+    const callData = encodeFunctionData({
+      abi: ACTION_VALIDATOR_ABI,
+      functionName: "validateAction",
+      args: [request, signature],
+    });
+    const aaResult = await sendSponsoredAlizeUserOp({
+      publicClient,
+      chainId: activeChainId,
+      identifier: aaIdentifier,
+      target: CONTRACT_ADDRESSES.ActionValidator,
+      data: callData,
+      callGasLimit: 650_000n,
+    });
+    return aaResult.txHash;
+  };
+
+  /**
+   * Flux A: Member scans a venue / exhibition / article / news / campaign action QR.
+   * Signs the EIP-712 AccessRequest (ECDSA for MetaMask or ERC-1271 owner for AlizeSmartAccount)
+   * and submits `ActionValidator.validateAction` on-chain.
+   */
   const handleValidateScannedAction = async () => {
     if (!scanned?.action) return;
     setValidating(true);
     setValidationError(null);
+    setValidatedTxHash(null);
 
     const action = scanned.action;
     const nowSec = Math.floor(Date.now() / 1000);
     const deadline = BigInt(nowSec + 300);
     const nonce = BigInt(nowSec * 1000 + Math.floor(Math.random() * 999));
 
-    const request = {
-      member: membership.memberAddress,
-      cardId: BigInt(membership.cardId),
-      serviceId: BigInt(action.serviceId),
-      venue: action.venue,
-      location: {
-        countryCode: encodeCountryCode(action.location.countryCode),
-        regionCode: encodeRegionCode(
-          action.location.regionCode ??
-            resolveRegionCode(
-              action.location.countryCode,
-              action.location.subdivisionCode,
-            ),
-        ),
-        subdivisionCode: encodeSubdivisionCode(action.location.subdivisionCode),
-      },
-      nonce,
-      deadline,
-    };
-
     try {
-      let txHash: string | undefined;
-      let mode: "onchain" | "poc_simulated" = "poc_simulated";
+      const aaIdentifier = `${session.authMethod}:${session.email || session.address}`;
+      let memberAddress: Address = membership.memberAddress;
 
+      // Resolve canonical on-chain Smart Account address for AA sessions
       if (
-        session.authMethod === "metamask" &&
-        isConnected &&
-        membership.mode === "onchain"
+        session.authMethod !== "metamask" &&
+        AA_CONFIG.isConfigured &&
+        publicClient
       ) {
+        const resolved = await resolveRealSmartAccountAddress(
+          publicClient,
+          aaIdentifier,
+        );
+        memberAddress = resolved.smartAccountAddress;
+      }
+
+      // Resolve real on-chain cardId when available so `ActionValidator` never rejects stale local cardId
+      let cardId = BigInt(membership.cardId || "0");
+      if (publicClient) {
+        try {
+          const onChainCardId = await publicClient.readContract({
+            address: CONTRACT_ADDRESSES.MembershipCard,
+            abi: MEMBERSHIP_CARD_ABI,
+            functionName: "cardOf",
+            args: [memberAddress],
+          });
+          if (onChainCardId > 0n) {
+            cardId = onChainCardId;
+          }
+        } catch {
+          // Keep stored cardId if read fails
+        }
+      }
+
+      const request = {
+        member: memberAddress,
+        cardId,
+        serviceId: BigInt(action.serviceId),
+        venue: action.venue,
+        location: {
+          countryCode: encodeCountryCode(action.location.countryCode),
+          regionCode: encodeRegionCode(
+            action.location.regionCode ??
+              resolveRegionCode(
+                action.location.countryCode,
+                action.location.subdivisionCode,
+              ),
+          ),
+          subdivisionCode: encodeSubdivisionCode(
+            action.location.subdivisionCode,
+          ),
+        },
+        nonce,
+        deadline,
+      };
+
+      const domain = {
+        name: "AlizeActionValidator",
+        version: "1",
+        chainId: activeChainId,
+        verifyingContract: CONTRACT_ADDRESSES.ActionValidator,
+      } as const;
+
+      setStatusMessage("Signature EIP-712 de la preuve d'action…");
+      let signature: Hex;
+      if (session.authMethod === "metamask") {
         await ensureActiveChainInWallet();
-        const signature = await signTypedDataAsync({
-          domain: {
-            name: "AlizeActionValidator",
-            version: "1",
-            chainId: activeChainId,
-            verifyingContract: CONTRACT_ADDRESSES.ActionValidator,
-          },
+        signature = await signTypedDataAsync({
+          domain,
           types: ACTION_VALIDATOR_TYPES,
           primaryType: "AccessRequest",
           message: request,
         });
-
-        txHash = await writeContractAsync({
-          chainId: activeChainId,
-          address: CONTRACT_ADDRESSES.ActionValidator,
-          abi: ACTION_VALIDATOR_ABI,
-          functionName: "validateAction",
-          args: [request, signature],
+      } else {
+        const owner = deriveAASessionOwner(aaIdentifier);
+        signature = await owner.signTypedData({
+          domain,
+          types: ACTION_VALIDATOR_TYPES,
+          primaryType: "AccessRequest",
+          message: request,
         });
-        mode = "onchain";
       }
+
+      const txHash = await submitValidateActionOnChain(request, signature);
 
       const item: RecordedActivityItem = {
         id: `act-${Date.now()}`,
@@ -281,19 +415,82 @@ export function QrScannerPanel({
         actionKind: action.actionKind,
         serviceId: action.serviceId,
         locationLabel: `${action.location.countryCode}-${action.location.subdivisionCode}`,
-        mode,
+        mode: "onchain",
+        txHash,
+        newsId: action.newsId,
+        timestamp: new Date().toISOString(),
+      };
+
+      onActionRecorded(item);
+      setValidatedTxHash(txHash);
+      setValidatedSuccess(true);
+    } catch (err) {
+      setValidationError(formatActionValidatorError(err));
+    } finally {
+      setValidating(false);
+      setStatusMessage(null);
+    }
+  };
+
+  /**
+   * Flux B: Venue / operator scans a member's dynamic EIP-712 signed QR code
+   * and submits `ActionValidator.validateAction(request, signature)` directly on-chain.
+   */
+  const handleValidateSignedRequest = async () => {
+    if (!scanned?.signedRequest) return;
+    setValidating(true);
+    setValidationError(null);
+    setValidatedTxHash(null);
+
+    const payload = scanned.signedRequest;
+    try {
+      const request = {
+        member: payload.request.member,
+        cardId: BigInt(payload.request.cardId),
+        serviceId: BigInt(payload.request.serviceId),
+        venue: payload.request.venue,
+        location: {
+          countryCode: payload.request.location.countryCode,
+          regionCode: payload.request.location.regionCode,
+          subdivisionCode: payload.request.location.subdivisionCode,
+        },
+        nonce: BigInt(payload.request.nonce),
+        deadline: BigInt(payload.request.deadline),
+      };
+
+      const txHash = await submitValidateActionOnChain(
+        request,
+        payload.signature,
+      );
+
+      const svcId = Number(payload.request.serviceId) || 1;
+      const svcOption = ACTION_SERVICE_OPTIONS.find(
+        (s) => s.serviceId === svcId,
+      );
+
+      const item: RecordedActivityItem = {
+        id: `act-op-${Date.now()}`,
+        title:
+          payload.meta?.serviceLabel ||
+          (locale === "fr" ? svcOption?.labelFr : svcOption?.labelEn) ||
+          `Validation QR #${payload.request.cardId}`,
+        venueName: payload.meta?.memberName || payload.request.member,
+        actionKind: svcOption?.actionKind ?? "OTHER",
+        serviceId: svcId,
+        locationLabel: payload.meta?.locationLabel || "On-chain",
+        mode: "onchain",
         txHash,
         timestamp: new Date().toISOString(),
       };
 
       onActionRecorded(item);
+      setValidatedTxHash(txHash);
       setValidatedSuccess(true);
     } catch (err) {
-      setValidationError(
-        err instanceof Error ? err.message : "Validation annulée.",
-      );
+      setValidationError(formatActionValidatorError(err));
     } finally {
       setValidating(false);
+      setStatusMessage(null);
     }
   };
 
@@ -305,10 +502,20 @@ export function QrScannerPanel({
         return t("dapp.qr.scanner.pressBadge");
       case "CONFERENCE":
         return t("dapp.qr.scanner.conferenceBadge");
+      case "WORKSHOP":
+        return t("dapp.qr.scanner.workshopBadge");
+      case "CAMPAIGN_GAME":
+        return t("dapp.qr.scanner.campaignGameBadge");
       default:
         return t("dapp.qr.scanner.otherBadge");
     }
   };
+
+  const isSignedReqExpired =
+    scanned?.kind === "signed_action_request" &&
+    scanned.signedRequest &&
+    Number(scanned.signedRequest.request.deadline) <
+      Math.floor(Date.now() / 1000);
 
   return (
     <div className="space-y-4">
@@ -388,6 +595,7 @@ export function QrScannerPanel({
       {/* Scanned result card */}
       {scanned && (
         <div className="space-y-3 rounded-2xl border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900">
+          {/* FLUX A: Venue / exhibition / article / news / campaign QR */}
           {scanned.kind === "cultural_action" && scanned.action && (
             <>
               <div className="flex items-center justify-between gap-2">
@@ -397,7 +605,7 @@ export function QrScannerPanel({
                   ) : (
                     <Sparkles className="h-3 w-3" />
                   )}
-                  {badgeLabel(scanned.action.actionKind)}
+                  {badgeLabel(scanned.action.actionKind)} • #{scanned.action.serviceId}
                 </span>
                 <span className="text-[11px] text-neutral-400">
                   {scanned.action.location.countryCode}-
@@ -427,9 +635,18 @@ export function QrScannerPanel({
               )}
 
               {validatedSuccess ? (
-                <div className="flex items-center gap-2 rounded-xl bg-emerald-50 px-3.5 py-3 text-xs font-semibold text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">
-                  <CheckCircle2 className="h-4 w-4 shrink-0" />
-                  <span>{t("dapp.qr.scanner.validated")}</span>
+                <div className="space-y-1 rounded-xl bg-emerald-50 px-3.5 py-3 text-xs font-semibold text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">
+                  <div className="flex items-center gap-2">
+                    <CheckCircle2 className="h-4 w-4 shrink-0" />
+                    <span>{t("dapp.qr.scanner.validated")}</span>
+                  </div>
+                  {validatedTxHash && (
+                    <div className="font-mono text-[10px] font-normal text-emerald-700/80 dark:text-emerald-400/80">
+                      {t("dapp.qr.scanner.txConfirmed", {
+                        hash: shortenHash(validatedTxHash),
+                      })}
+                    </div>
+                  )}
                 </div>
               ) : (
                 <button
@@ -445,19 +662,110 @@ export function QrScannerPanel({
                   )}
                   <span>
                     {validating
-                      ? t("dapp.qr.scanner.validating")
+                      ? statusMessage || t("dapp.qr.scanner.validating")
                       : t("dapp.qr.scanner.validateAction")}
                   </span>
                 </button>
               )}
 
               {validationError && (
-                <p className="text-xs text-red-600 dark:text-red-400">
+                <p
+                  role="alert"
+                  className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300"
+                >
                   {validationError}
                 </p>
               )}
             </>
           )}
+
+          {/* FLUX B: Operator scanning a member's signed EIP-712 dynamic QR */}
+          {scanned.kind === "signed_action_request" &&
+            scanned.signedRequest && (
+              <>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[#00A4EB]/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#00A4EB] dark:bg-[#14C0EB]/15 dark:text-[#14C0EB]">
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                    {t("dapp.qr.scanner.signedRequestBadge")}
+                  </span>
+                  <span className="text-[11px] text-neutral-400">
+                    #{scanned.signedRequest.request.cardId} • Service #
+                    {scanned.signedRequest.request.serviceId}
+                  </span>
+                </div>
+
+                <div className="space-y-1">
+                  <h3 className="text-[15px] font-bold text-neutral-950 dark:text-white">
+                    {scanned.signedRequest.meta?.serviceLabel ||
+                      t("dapp.qr.scanner.signedRequestTitle")}
+                  </h3>
+                  {scanned.signedRequest.meta?.memberName && (
+                    <div className="text-xs font-medium text-neutral-700 dark:text-neutral-300">
+                      {scanned.signedRequest.meta.memberName}
+                    </div>
+                  )}
+                  <div className="break-all font-mono text-[11px] text-neutral-500 dark:text-neutral-400">
+                    {scanned.signedRequest.request.member}
+                  </div>
+                  <div className="text-[11px] text-neutral-500 dark:text-neutral-400">
+                    {t("dapp.qr.validUntil", {
+                      time: new Date(
+                        Number(scanned.signedRequest.request.deadline) * 1000,
+                      ).toLocaleTimeString(locale === "fr" ? "fr-FR" : "en-US"),
+                    })}
+                  </div>
+                </div>
+
+                {isSignedReqExpired && !validatedSuccess && (
+                  <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300">
+                    {t("dapp.qr.scanner.expiredNotice")}
+                  </p>
+                )}
+
+                {validatedSuccess ? (
+                  <div className="space-y-1 rounded-xl bg-emerald-50 px-3.5 py-3 text-xs font-semibold text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">
+                    <div className="flex items-center gap-2">
+                      <CheckCircle2 className="h-4 w-4 shrink-0" />
+                      <span>{t("dapp.qr.scanner.validated")}</span>
+                    </div>
+                    {validatedTxHash && (
+                      <div className="font-mono text-[10px] font-normal text-emerald-700/80 dark:text-emerald-400/80">
+                        {t("dapp.qr.scanner.txConfirmed", {
+                          hash: shortenHash(validatedTxHash),
+                        })}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={validating || Boolean(isSignedReqExpired)}
+                    onClick={handleValidateSignedRequest}
+                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-black py-3 text-sm font-medium text-white transition hover:bg-neutral-800 disabled:opacity-50 dark:bg-white dark:text-black"
+                  >
+                    {validating ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <ShieldCheck className="h-4 w-4" />
+                    )}
+                    <span>
+                      {validating
+                        ? statusMessage || t("dapp.qr.scanner.validating")
+                        : t("dapp.qr.scanner.validateSignedRequest")}
+                    </span>
+                  </button>
+                )}
+
+                {validationError && (
+                  <p
+                    role="alert"
+                    className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300"
+                  >
+                    {validationError}
+                  </p>
+                )}
+              </>
+            )}
 
           {scanned.kind === "membership_card" && scanned.cardInfo && (
             <div className="space-y-1">
@@ -466,7 +774,7 @@ export function QrScannerPanel({
                   id: scanned.cardInfo.cardId,
                 })}
               </div>
-              <div className="font-mono text-xs text-neutral-500">
+              <div className="break-all font-mono text-xs text-neutral-500">
                 {scanned.cardInfo.member}
               </div>
               {scanned.cardInfo.geo && (
@@ -505,6 +813,8 @@ export function QrScannerPanel({
             onClick={() => {
               setScanned(null);
               setValidatedSuccess(false);
+              setValidatedTxHash(null);
+              setStatusMessage(null);
               setValidationError(null);
             }}
             className="w-full rounded-xl border border-neutral-200 py-2.5 text-xs font-medium text-neutral-700 transition hover:bg-neutral-50 dark:border-neutral-700 dark:text-neutral-200 dark:hover:bg-neutral-800"

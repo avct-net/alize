@@ -18,6 +18,7 @@ import {
   formatNewsShortDate,
   type NewsItem,
 } from "@/lib/newsTypes";
+import { buildNewsActionQrPayload } from "@/lib/qrPayload";
 
 const MAX_HOME_NEWS = 6;
 
@@ -28,13 +29,7 @@ interface RegionalNewsSectionProps {
 }
 
 function buildNewsQrValue(item: NewsItem): string {
-  return JSON.stringify({
-    kind: "alize_news",
-    newsId: item.id,
-    venue: item.authorAddress,
-    venueName: item.authorName,
-    irc: item.authorIrcScore ?? 50,
-  });
+  return buildNewsActionQrPayload(item);
 }
 
 export function RegionalNewsSection({
