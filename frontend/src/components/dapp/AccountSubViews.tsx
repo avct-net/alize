@@ -1,13 +1,18 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import {
   ArrowDownLeft,
   ArrowUpRight,
+  Check,
   ChevronLeft,
+  Copy,
   HeartHandshake,
   Lock,
+  Share2,
   Sparkles,
   TrendingUp,
+  UserPlus,
   Vault,
 } from "lucide-react";
 import { formatUnits } from "viem";
@@ -20,11 +25,13 @@ import {
   CONTRACT_ADDRESSES,
 } from "@/lib/contracts";
 import type { CulturalActionKind } from "@/lib/qrPayload";
+import type { MemberSponsorshipsResponse } from "@/lib/sponsorshipTypes";
 import { activeChainId } from "@/lib/wagmi";
 
 const PROBATION_DAYS = 30;
 const PROBATION_MS = PROBATION_DAYS * 24 * 60 * 60 * 1000;
-const MEMBERSHIP_RETURN_ALZE = 36;
+const MEMBERSHIP_RETURN_ALZE = 9.6; // 30% of 8 EUR at 0.25 EUR/ALZE (32 ALZE)
+const MEMBERSHIP_BOOST_ALZE = 11.2; // 35% of 8 EUR at 0.25 EUR/ALZE (32 ALZE)
 const ACTION_REWARD_ALZE = 2;
 
 const REWARDED_ACTION_KINDS = new Set<CulturalActionKind>([
@@ -117,6 +124,35 @@ export function AccountSubView({
     query: { enabled: canReadWallet },
   });
 
+  const [sponsorshipData, setSponsorshipData] =
+    useState<MemberSponsorshipsResponse | null>(null);
+  const [loadingSponsorships, setLoadingSponsorships] = useState(false);
+  const [inviteCopied, setInviteCopied] = useState(false);
+
+  useEffect(() => {
+    if (section !== "sponsorship") return;
+    let cancelled = false;
+    setLoadingSponsorships(true);
+    const params = new URLSearchParams({
+      member: membership.memberAddress,
+    });
+    if (membership.boostBeneficiaryName) {
+      params.set("boostBeneficiary", membership.boostBeneficiaryName);
+    }
+    fetch(`/api/sponsorships?${params.toString()}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: MemberSponsorshipsResponse | null) => {
+        if (!cancelled && data) setSponsorshipData(data);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setLoadingSponsorships(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [section, membership.memberAddress, membership.boostBeneficiaryName]);
+
   // Only QR-validated cultural actions pay +2 ALZE (NEWS_SHARE & NEWS_PUBLISH credit IRC/ICE only)
   const rewardedActivities = scannedActivities.filter((act) =>
     REWARDED_ACTION_KINDS.has(act.actionKind),
@@ -137,7 +173,7 @@ export function AccountSubView({
 
   // Option B (faithful to MembershipRegistry + ActionValidator):
   // - On-chain: unlocked = AlizeWallet.unlockedBalance + Alize.balanceOf(memberAddress), locked = AlizeWallet.lockedBalance
-  // - PoC: 36 ALZE membership return is probation-locked for 30 days; +2 ALZE per QR participation is immediately available
+  // - PoC: 9.60 ALZE membership return (30% of 8 EUR) is probation-locked for 30 days; +2 ALZE per QR participation is immediately available
   const availableNum =
     unlockedRaw !== undefined
       ? Number(formatUnits(unlockedRaw, 18)) +
@@ -223,6 +259,43 @@ export function AccountSubView({
       membership.donationShareBps === 0
         ? t("boost.zeroPercentLoan")
         : `${(membership.donationShareBps ?? 0) / 100}%`;
+    const origin =
+      typeof window !== "undefined"
+        ? window.location.origin
+        : "https://alize.network";
+    const inviteUrl = `${origin}/?sponsor=${membership.memberAddress}`;
+    const bonusAlze = sponsorshipData?.rules.parrainageBonusAlze ?? 5;
+    const usedQuota = sponsorshipData?.quota.usedInCurrentWindow ?? 0;
+    const capQuota = sponsorshipData?.rules.sponsorshipCap ?? 10;
+    const delegations = sponsorshipData?.delegations ?? [];
+    const invitedFriends = sponsorshipData?.invitedFriends ?? [];
+
+    const handleCopyInvite = async () => {
+      try {
+        await navigator.clipboard.writeText(inviteUrl);
+        setInviteCopied(true);
+        setTimeout(() => setInviteCopied(false), 2000);
+      } catch {
+        // Ignore clipboard errors
+      }
+    };
+
+    const handleShareInvite = async () => {
+      const text = `Rejoins Alize Chain avec mon lien de parrainage (+${bonusAlze} ALZE chacun) : ${inviteUrl}`;
+      if (typeof navigator !== "undefined" && "share" in navigator) {
+        try {
+          await navigator.share({
+            title: "Invitation Alize Chain",
+            text,
+            url: inviteUrl,
+          });
+          return;
+        } catch {
+          // Fallback to clipboard
+        }
+      }
+      await handleCopyInvite();
+    };
 
     return (
       <div className="flex flex-col">
@@ -231,6 +304,45 @@ export function AccountSubView({
           onBack={onBack}
         />
         <div className="space-y-4 px-5 py-5 lg:mx-auto lg:w-full lg:max-w-3xl lg:px-8 lg:py-8">
+          {/* 1.1 Invite Friend Card (above consolidated sponsorships list) */}
+          <div className="rounded-2xl border border-[#00A4EB]/30 bg-sky-50/70 p-4 dark:border-[#14C0EB]/30 dark:bg-sky-950/30">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0082BA] dark:text-[#14C0EB]">
+                <UserPlus className="h-4 w-4" />
+                Inviter un ami sur Alize
+              </span>
+              <span className="rounded-full bg-white/80 px-2.5 py-0.5 text-[11px] font-semibold text-neutral-700 dark:bg-neutral-900 dark:text-neutral-200">
+                +{bonusAlze} ALZE • {usedQuota}/{capQuota} ce mois
+              </span>
+            </div>
+            <p className="mt-2 text-xs leading-relaxed text-neutral-700 dark:text-neutral-300">
+              Partagez votre lien personnel : votre ami et vous recevez chacun{" "}
+              <strong>+{bonusAlze} ALZE</strong> lors de son adhésion.
+            </p>
+            <div className="mt-3 flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void handleShareInvite()}
+                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-neutral-950 px-3 py-2 text-xs font-semibold text-white hover:bg-neutral-800 dark:bg-white dark:text-neutral-950"
+              >
+                <Share2 className="h-3.5 w-3.5" />
+                Partager le lien
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleCopyInvite()}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-neutral-300 bg-white px-3 py-2 text-xs font-semibold text-neutral-900 hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100"
+              >
+                {inviteCopied ? (
+                  <Check className="h-3.5 w-3.5 text-emerald-600" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5" />
+                )}
+                {inviteCopied ? "Copié" : "Copier"}
+              </button>
+            </div>
+          </div>
+
           {/* Highlighted collectivelyBoost row */}
           <div className="rounded-2xl border border-black/10 bg-neutral-950 p-4 text-white shadow-sm dark:border-neutral-800 dark:bg-neutral-900">
             <div className="flex items-center justify-between gap-2">
@@ -254,7 +366,13 @@ export function AccountSubView({
                       share: shareLabel,
                     })}
                   </span>
-                  <span className="font-semibold text-white">42 ALZE</span>
+                  <span className="font-semibold text-white">
+                    {delegations.find((d) => d.kind === "boost")
+                      ? `${delegations
+                          .find((d) => d.kind === "boost")!
+                          .totalAlze.toFixed(1)} ALZE`
+                      : `${MEMBERSHIP_BOOST_ALZE.toFixed(1)} ALZE`}
+                  </span>
                 </div>
               </div>
             ) : (
@@ -264,14 +382,80 @@ export function AccountSubView({
             )}
           </div>
 
-          {/* Other delegated supports */}
+          {/* Consolidated on-chain sponsorships (Soutiens + Amis parrainés) */}
           <div className="rounded-2xl border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900">
-            <div className="text-xs font-semibold text-neutral-500 dark:text-neutral-400">
-              {t("dapp.account.sections.otherSponsorships")}
+            <div className="flex items-center justify-between">
+              <div className="text-xs font-semibold text-neutral-500 dark:text-neutral-400">
+                {t("dapp.account.sections.otherSponsorships")}
+              </div>
+              {loadingSponsorships && (
+                <span className="text-[11px] text-neutral-400">
+                  Synchronisation…
+                </span>
+              )}
             </div>
-            <p className="mt-2 text-xs text-neutral-500 dark:text-neutral-400">
-              {t("dapp.account.sections.otherSponsorshipsEmpty")}
-            </p>
+
+            {delegations.length === 0 && invitedFriends.length === 0 ? (
+              <p className="mt-2 text-xs text-neutral-500 dark:text-neutral-400">
+                {t("dapp.account.sections.otherSponsorshipsEmpty")}
+              </p>
+            ) : (
+              <div className="mt-3 space-y-2.5">
+                {delegations.map((d) => (
+                  <div
+                    key={`del-${d.beneficiaryAddress}`}
+                    className="flex items-center justify-between rounded-xl border border-neutral-100 bg-neutral-50 px-3 py-2.5 dark:border-neutral-800 dark:bg-neutral-950"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="truncate text-sm font-semibold text-neutral-900 dark:text-neutral-100">
+                          {d.beneficiaryName}
+                        </span>
+                        <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                          {d.kind === "boost" ? "Boost adhésion" : "Soutien"}
+                        </span>
+                      </div>
+                      <div className="mt-0.5 text-[11px] text-neutral-500 dark:text-neutral-400">
+                        Don {d.donationShareBps / 100}% • déblocage{" "}
+                        {d.lockEndTs > 0
+                          ? new Date(d.lockEndTs * 1000).toLocaleDateString("fr-FR")
+                          : "321 j"}
+                      </div>
+                    </div>
+                    <div className="shrink-0 text-right text-xs font-bold text-neutral-900 dark:text-white">
+                      {d.totalAlze.toFixed(1)} ALZE
+                    </div>
+                  </div>
+                ))}
+
+                {invitedFriends.map((f) => (
+                  <div
+                    key={`friend-${f.memberAddress}`}
+                    className="flex items-center justify-between rounded-xl border border-neutral-100 bg-neutral-50 px-3 py-2.5 dark:border-neutral-800 dark:bg-neutral-950"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="truncate text-sm font-semibold text-neutral-900 dark:text-neutral-100">
+                          {f.name}
+                        </span>
+                        <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold text-sky-800 dark:bg-sky-950 dark:text-sky-300">
+                          Ami invité
+                        </span>
+                      </div>
+                      <div className="mt-0.5 text-[11px] text-neutral-500 dark:text-neutral-400">
+                        Inscrit le{" "}
+                        {new Date(f.registeredAtTs * 1000).toLocaleDateString(
+                          "fr-FR",
+                        )}
+                      </div>
+                    </div>
+                    <div className="shrink-0 text-right text-xs font-bold text-emerald-600 dark:text-emerald-400">
+                      +{bonusAlze} ALZE
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -366,7 +550,7 @@ export function AccountSubView({
             id: "tx-boost",
             direction: "out" as const,
             label: `${t("dapp.account.sections.vaultTxBoost")} • ${membership.boostBeneficiaryName}`,
-            amount: "42.00 ALZE",
+            amount: `${MEMBERSHIP_BOOST_ALZE.toFixed(2)} ALZE`,
             badge: undefined as string | undefined,
             date: membership.createdAt,
           },

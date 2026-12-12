@@ -70,17 +70,17 @@ export interface SponsoredUserOpResult {
   txHash: Hex;
 }
 
-/**
- * Builds, sponsors (via `/api/aa/paymaster`), signs, and submits a real ERC-4337 v0.7
- * UserOperation through the configured Bundler (Pimlico Alto / Alchemy Rundler).
- */
-export async function sendSponsoredAlizeUserOp(params: {
+export interface BatchCallItem {
+  target: Address;
+  value?: bigint;
+  data: Hex;
+}
+
+async function submitSponsoredCallData(params: {
   publicClient: PublicClient;
   chainId: number;
   identifier: string;
-  target: Address;
-  data: Hex;
-  value?: bigint;
+  callData: Hex;
   callGasLimit?: bigint;
   salt?: bigint;
 }): Promise<SponsoredUserOpResult> {
@@ -123,12 +123,7 @@ export async function sendSponsoredAlizeUserOp(params: {
     args: [sender, 0n],
   });
 
-  // 3. Encode AlizeSmartAccount.execute(target, value, data)
-  const callData = encodeFunctionData({
-    abi: ALIZE_SMART_ACCOUNT_ABI,
-    functionName: "execute",
-    args: [params.target, params.value ?? 0n, params.data],
-  });
+  const callData = params.callData;
 
   // 4. Gas prices tuned for Avalanche L1 (minBaseFee = 1 wei)
   let maxFeePerGas = 1_000_000_000n;
@@ -265,4 +260,70 @@ export async function sendSponsoredAlizeUserOp(params: {
     userOpHash: submittedHash,
     txHash: receipt.receipt.transactionHash,
   };
+}
+
+/**
+ * Builds, sponsors (via `/api/aa/paymaster`), signs, and submits a single-call ERC-4337 v0.7
+ * UserOperation through the configured Bundler.
+ */
+export async function sendSponsoredAlizeUserOp(params: {
+  publicClient: PublicClient;
+  chainId: number;
+  identifier: string;
+  target: Address;
+  data: Hex;
+  value?: bigint;
+  callGasLimit?: bigint;
+  salt?: bigint;
+}): Promise<SponsoredUserOpResult> {
+  const callData = encodeFunctionData({
+    abi: ALIZE_SMART_ACCOUNT_ABI,
+    functionName: "execute",
+    args: [params.target, params.value ?? 0n, params.data],
+  });
+
+  return submitSponsoredCallData({
+    publicClient: params.publicClient,
+    chainId: params.chainId,
+    identifier: params.identifier,
+    callData,
+    callGasLimit: params.callGasLimit,
+    salt: params.salt,
+  });
+}
+
+/**
+ * Builds, sponsors, signs, and submits an atomic multi-call `executeBatch` ERC-4337 v0.7
+ * UserOperation (e.g. `AlizeWallet.send` -> `Alize.approve` -> `AlizeStaking.soutenir`) at 0 gas.
+ */
+export async function sendSponsoredAlizeBatchUserOp(params: {
+  publicClient: PublicClient;
+  chainId: number;
+  identifier: string;
+  calls: BatchCallItem[];
+  callGasLimit?: bigint;
+  salt?: bigint;
+}): Promise<SponsoredUserOpResult> {
+  if (params.calls.length === 0) {
+    throw new Error("Aucune opération à exécuter dans le batch ERC-4337.");
+  }
+
+  const callData = encodeFunctionData({
+    abi: ALIZE_SMART_ACCOUNT_ABI,
+    functionName: "executeBatch",
+    args: [
+      params.calls.map((c) => c.target),
+      params.calls.map((c) => c.value ?? 0n),
+      params.calls.map((c) => c.data),
+    ],
+  });
+
+  return submitSponsoredCallData({
+    publicClient: params.publicClient,
+    chainId: params.chainId,
+    identifier: params.identifier,
+    callData,
+    callGasLimit: params.callGasLimit ?? 1_200_000n,
+    salt: params.salt,
+  });
 }

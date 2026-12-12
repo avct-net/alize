@@ -530,7 +530,7 @@
       },
       "sponsorship": {
         "activeTitle": "Votre parrainage d'adhésion actif",
-        "activeMeta": "35% (42 ALZE) placés pendant 321 jours • Don : {{share}}",
+        "activeMeta": "35% (11,2 ALZE) placés pendant 321 jours • Don : {{share}}",
         "noneActive": "Aucun lieu désigné lors de l'adhésion (part orientée vers le réseau Alize).",
         "eligibleTitle": "Structures éligibles au parrainage",
         "eligibleSubtitle": "Lieux de diffusion, artist-run spaces et réseaux actifs sur Alize Chain.",

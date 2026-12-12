@@ -117,6 +117,11 @@ export async function deployAlizeAA(connection: NetworkConnection) {
         whitelistedTargets.push(`${name}:${addr}`);
       }
     }
+    const walletFactoryAddr = c["WalletFactory"];
+    if (walletFactoryAddr && ethers.isAddress(walletFactoryAddr)) {
+      await (await paymaster.connect(adminSigner).setWalletFactory(walletFactoryAddr)).wait();
+      whitelistedTargets.push(`WalletFactory(dynamic AlizeWallet):${walletFactoryAddr}`);
+    }
     if (whitelistedTargets.length > 0 && process.env.PAYMASTER_ENFORCE_WHITELIST !== "false") {
       await (await paymaster.connect(adminSigner).setEnforceTargetWhitelist(true)).wait();
     }

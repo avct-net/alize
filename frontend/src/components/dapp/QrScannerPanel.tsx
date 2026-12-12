@@ -9,10 +9,12 @@ import {
   ExternalLink,
   ImageUp,
   Loader2,
+  Lock,
   Newspaper,
   ScanLine,
   ShieldCheck,
   Sparkles,
+  Ticket,
 } from "lucide-react";
 import { encodeFunctionData, type Address, type Hex } from "viem";
 import {
@@ -766,6 +768,74 @@ export function QrScannerPanel({
                 )}
               </>
             )}
+
+          {scanned.kind === "campaign_coupon_series" && scanned.couponSeries && (() => {
+            const cs = scanned.couponSeries;
+            const parts = cs.split.split("/").map((v) => Number(v) || 0);
+            const campaignPct = parts[0] || 80;
+            const foundationPct = parts[1] || 10;
+            const stakingPct = parts[2] || 10;
+            return (
+              <div className="space-y-3">
+                <div className="inline-flex items-center gap-1.5 rounded-full bg-neutral-100 px-2.5 py-1 text-[11px] font-bold text-neutral-800 dark:bg-neutral-800 dark:text-neutral-200">
+                  <Ticket className="h-3.5 w-3.5 text-[#00A4EB]" />
+                  <span>
+                    Campagne #{cs.campaignId} • Série #{cs.seriesId}
+                  </span>
+                </div>
+                <div>
+                  <div className="text-sm font-bold text-neutral-950 dark:text-white">
+                    Bon de soutien libre
+                  </div>
+                  <div className="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">
+                    De {cs.minEur} € à {cs.maxEur.toLocaleString("fr-FR")} € •
+                    Répartition {cs.split}
+                  </div>
+                </div>
+                <div className="space-y-1.5 rounded-xl border border-neutral-200 bg-neutral-50 p-3 text-xs dark:border-neutral-800 dark:bg-neutral-950">
+                  <div className="flex h-2 overflow-hidden rounded-full gap-0.5">
+                    <div
+                      style={{ width: `${campaignPct}%` }}
+                      className="bg-[#00A4EB]"
+                    />
+                    <div
+                      style={{ width: `${foundationPct}%` }}
+                      className="bg-neutral-600"
+                    />
+                    <div
+                      style={{ width: `${stakingPct}%` }}
+                      className="bg-emerald-600"
+                    />
+                  </div>
+                  <div className="flex justify-between">
+                    <span>{campaignPct} % Budget actions campagne</span>
+                    <span className="font-semibold">EUR</span>
+                  </div>
+                  <div className="flex justify-between text-neutral-600 dark:text-neutral-400">
+                    <span>{foundationPct} % Fondation Alize</span>
+                    <span className="font-semibold">EUR</span>
+                  </div>
+                  <div className="flex justify-between text-neutral-600 dark:text-neutral-400">
+                    <span>{stakingPct} % Staking ALZE (bloqué 321 j)</span>
+                    <span className="font-semibold">ALZE</span>
+                  </div>
+                </div>
+                <p className="text-[11px] leading-relaxed text-neutral-500 dark:text-neutral-400">
+                  Conformité utility token : ce bon de soutien ne distribue pas
+                  d&apos;ALZE liquides à l&apos;acheteur ; la part de{" "}
+                  {stakingPct} % est stakée 321 jours pour l&apos;écosystème.
+                </p>
+                <button
+                  type="button"
+                  disabled
+                  className="flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-xl bg-neutral-200 py-2.5 text-xs font-semibold text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400"
+                >
+                  <Lock className="h-3.5 w-3.5" />
+                  <span>Paiement en euros bientôt disponible</span>
+                </button>
+              </div>
+            );
+          })()}
 
           {scanned.kind === "membership_card" && scanned.cardInfo && (
             <div className="space-y-1">

@@ -25,7 +25,7 @@ export const YEAR1_STAKING_RESERVE = 500_000n * 10n ** 18n;
 export const YEAR1_SERVICE_RESERVE = 250_000n * 10n ** 18n;
 
 const REGISTRATION_BUDGET_LABEL = "REGISTRATION_BUDGET";
-const REGISTRATION_FEE_EUR = 30n * 10n ** 18n;
+const REGISTRATION_FEE_EUR = 8n * 10n ** 18n;
 const PARRAINAGE_BONUS = 5n * 10n ** 18n;
 
 function loadDotEnvIfPresent(): void {

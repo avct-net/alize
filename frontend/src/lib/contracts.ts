@@ -109,6 +109,44 @@ export const ALIZE_VERIFYING_PAYMASTER_ABI = [
     inputs: [],
     outputs: [{ name: "", type: "uint256" }],
   },
+  {
+    type: "function",
+    name: "walletFactory",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ name: "", type: "address" }],
+  },
+  {
+    type: "function",
+    name: "isCallAllowed",
+    stateMutability: "view",
+    inputs: [
+      { name: "sender", type: "address" },
+      { name: "callData", type: "bytes" },
+    ],
+    outputs: [{ name: "", type: "bool" }],
+  },
+  {
+    type: "function",
+    name: "isTargetCallAllowed",
+    stateMutability: "view",
+    inputs: [
+      { name: "sender", type: "address" },
+      { name: "target", type: "address" },
+      { name: "innerData", type: "bytes" },
+    ],
+    outputs: [{ name: "", type: "bool" }],
+  },
+] as const;
+
+export const WALLET_FACTORY_ABI = [
+  {
+    type: "function",
+    name: "walletOf",
+    stateMutability: "view",
+    inputs: [{ name: "owner", type: "address" }],
+    outputs: [{ name: "", type: "address" }],
+  },
 ] as const;
 
 export const MEMBERSHIP_REGISTRY_ABI = [
@@ -233,6 +271,55 @@ export const MEMBERSHIP_REGISTRY_ABI = [
     stateMutability: "view",
     inputs: [{ name: "member", type: "address" }],
     outputs: [{ name: "", type: "bool" }],
+  },
+  {
+    type: "function",
+    name: "isSponsorable",
+    stateMutability: "view",
+    inputs: [{ name: "member", type: "address" }],
+    outputs: [{ name: "", type: "bool" }],
+  },
+  {
+    type: "function",
+    name: "sponsorOf",
+    stateMutability: "view",
+    inputs: [{ name: "member", type: "address" }],
+    outputs: [{ name: "", type: "address" }],
+  },
+  {
+    type: "function",
+    name: "walletOf",
+    stateMutability: "view",
+    inputs: [{ name: "member", type: "address" }],
+    outputs: [{ name: "", type: "address" }],
+  },
+  {
+    type: "function",
+    name: "registeredAt",
+    stateMutability: "view",
+    inputs: [{ name: "member", type: "address" }],
+    outputs: [{ name: "", type: "uint64" }],
+  },
+  {
+    type: "function",
+    name: "sponsorshipCap",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ name: "", type: "uint32" }],
+  },
+  {
+    type: "function",
+    name: "sponsorshipPeriodDuration",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ name: "", type: "uint64" }],
+  },
+  {
+    type: "function",
+    name: "parrainageBonusAmount",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ name: "", type: "uint256" }],
   },
   {
     type: "function",
@@ -391,6 +478,16 @@ export const ALIZE_TOKEN_ABI = [
     inputs: [{ name: "account", type: "address" }],
     outputs: [{ name: "", type: "uint256" }],
   },
+  {
+    type: "function",
+    name: "approve",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "spender", type: "address" },
+      { name: "amount", type: "uint256" },
+    ],
+    outputs: [{ name: "", type: "bool" }],
+  },
 ] as const;
 
 export const ALIZE_WALLET_ABI = [
@@ -415,9 +512,70 @@ export const ALIZE_WALLET_ABI = [
     inputs: [],
     outputs: [{ name: "", type: "uint64" }],
   },
+  {
+    type: "function",
+    name: "send",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "to", type: "address" },
+      { name: "amount", type: "uint256" },
+    ],
+    outputs: [],
+  },
+  {
+    type: "function",
+    name: "approveSpender",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "token", type: "address" },
+      { name: "spender", type: "address" },
+      { name: "amount", type: "uint256" },
+    ],
+    outputs: [],
+  },
 ] as const;
 
 export const ALIZE_STAKING_ABI = [
+  {
+    type: "function",
+    name: "soutenir",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "beneficiary", type: "address" },
+      { name: "amount", type: "uint256" },
+      { name: "donationShareBps", type: "uint16" },
+    ],
+    outputs: [],
+  },
+  {
+    type: "function",
+    name: "minSoutienAmount",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ name: "", type: "uint256" }],
+  },
+  {
+    type: "function",
+    name: "getDelegation",
+    stateMutability: "view",
+    inputs: [
+      { name: "patron", type: "address" },
+      { name: "beneficiary", type: "address" },
+    ],
+    outputs: [
+      {
+        name: "",
+        type: "tuple",
+        components: [
+          { name: "donatedAmount", type: "uint256" },
+          { name: "retainedAmount", type: "uint256" },
+          { name: "lockEnd", type: "uint64" },
+          { name: "lastDonationShareBps", type: "uint16" },
+          { name: "exists", type: "bool" },
+        ],
+      },
+    ],
+  },
   {
     type: "function",
     name: "soutienCountOf",

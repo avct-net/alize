@@ -530,7 +530,7 @@
       },
       "sponsorship": {
         "activeTitle": "Your active membership sponsorship",
-        "activeMeta": "35% (42 ALZE) placed for 321 days • Donation: {{share}}",
+        "activeMeta": "35% (11.2 ALZE) placed for 321 days • Donation: {{share}}",
         "noneActive": "No venue selected at onboarding (share allocated to the Alize network).",
         "eligibleTitle": "Sponsorable cultural structures",
         "eligibleSubtitle": "Exhibition venues, artist-run spaces and networks active on Alize Chain.",

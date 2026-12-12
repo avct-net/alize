@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, MapPin, ShieldCheck } from "lucide-react";
+import { Check, MapPin, ShieldCheck, UserPlus } from "lucide-react";
+import { getAddress, isAddress, type Address } from "viem";
 import { AuthStep } from "@/components/auth/AuthStep";
 import { DAppShell } from "@/components/dapp/DAppShell";
 import { useI18n } from "@/i18n/I18nProvider";
@@ -27,6 +28,7 @@ type AppScreen =
   | "dapp";
 
 const FADE_OUT_MS = 160;
+const PENDING_SPONSOR_KEY = "alize_pending_sponsor_v1";
 
 export function OnboardingFlow() {
   const { t } = useI18n();
@@ -68,6 +70,28 @@ export function OnboardingFlow() {
   const [name, setName] = useState("");
   const [sigle, setSigle] = useState("");
   const [profileImageUrl, setProfileImageUrl] = useState<string | null>(null);
+  const [sponsorAddress, setSponsorAddress] = useState<Address | null>(null);
+
+  // Capture referral link `?sponsor=0x...` (or `?ref=0x...`) from URL or localStorage
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const raw = (params.get("sponsor") || params.get("ref") || "").trim();
+      if (raw && isAddress(raw)) {
+        const checksum = getAddress(raw);
+        setSponsorAddress(checksum);
+        window.localStorage.setItem(PENDING_SPONSOR_KEY, checksum);
+        return;
+      }
+      const stored = window.localStorage.getItem(PENDING_SPONSOR_KEY)?.trim();
+      if (stored && isAddress(stored)) {
+        setSponsorAddress(getAddress(stored));
+      }
+    } catch {
+      // Ignore storage/URL errors
+    }
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -172,6 +196,12 @@ export function OnboardingFlow() {
   }, [initializedFromStorage, step, membership]);
 
   const handleMembershipCompleted = (record: StoredMembership) => {
+    try {
+      window.localStorage.removeItem(PENDING_SPONSOR_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+    setSponsorAddress(null);
     goToStep("dapp", () => {
       saveMembership(record);
     });
@@ -416,6 +446,15 @@ export function OnboardingFlow() {
             />
           )}
 
+          {!isDAppScreen && sponsorAddress && (
+            <div className="mx-5 mt-3 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900 dark:border-emerald-900/60 dark:bg-emerald-950/50 dark:text-emerald-200">
+              <UserPlus className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+              <span className="truncate">
+                Parrainage détecté ({sponsorAddress.slice(0, 6)}…{sponsorAddress.slice(-4)}) • +5 ALZE à l&apos;adhésion
+              </span>
+            </div>
+          )}
+
           {step === "payment" && location && memberType !== null && session && (
             <SimulatedPaymentStep
               session={session}
@@ -426,6 +465,7 @@ export function OnboardingFlow() {
               profileImageUrl={profileImageUrl}
               boostBeneficiary={boostBeneficiary}
               donationShareBps={donationShareBps}
+              sponsorAddress={sponsorAddress}
               onBack={() => goToStep("identity")}
               onCompleted={handleMembershipCompleted}
             />

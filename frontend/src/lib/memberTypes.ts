@@ -227,3 +227,31 @@ export const NEWS_PUBLISHER_TYPES = new Set<MemberTypeId>([
 export function canPublishNewsMemberType(id: MemberTypeId): boolean {
   return NEWS_PUBLISHER_TYPES.has(id);
 }
+
+/**
+ * Official 8 `sponsorableTypes` in MembershipRegistry.sol eligible for `AlizeStaking.soutenir`.
+ */
+export const SPONSORABLE_MEMBER_TYPES = new Set<MemberTypeId>([
+  MemberTypeId.ARTIST,
+  MemberTypeId.CULTURAL_MEDIATOR,
+  MemberTypeId.CURATOR,
+  MemberTypeId.JOURNALIST,
+  MemberTypeId.RESEARCHER,
+  MemberTypeId.EXHIBITION_VENUE,
+  MemberTypeId.ARTIST_RUN_SPACE,
+  MemberTypeId.CONTEMPORARY_ART_NETWORK,
+]);
+
+export const STRUCTURE_MEMBER_TYPES = new Set<MemberTypeId>([
+  MemberTypeId.EXHIBITION_VENUE,
+  MemberTypeId.ARTIST_RUN_SPACE,
+  MemberTypeId.CONTEMPORARY_ART_NETWORK,
+]);
+
+export function isSponsorableMemberType(id: MemberTypeId): boolean {
+  return SPONSORABLE_MEMBER_TYPES.has(id);
+}
+
+export function isStructureMemberType(id: MemberTypeId): boolean {
+  return STRUCTURE_MEMBER_TYPES.has(id);
+}

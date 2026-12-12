@@ -53,16 +53,28 @@ export interface SignedActionRequestQrPayload {
   };
 }
 
+export interface CampaignCouponSeriesQrPayload {
+  protocol: "alize-chain";
+  type: "campaign-coupon-series";
+  campaignId: number;
+  seriesId: number;
+  minEur: number;
+  maxEur: number;
+  split: string;
+}
+
 export interface ParsedQrScan {
   raw: string;
   kind:
     | "cultural_action"
     | "signed_action_request"
+    | "campaign_coupon_series"
     | "membership_card"
     | "url"
     | "text";
   action?: CulturalActionQrPayload;
   signedRequest?: SignedActionRequestQrPayload;
+  couponSeries?: CampaignCouponSeriesQrPayload;
   cardInfo?: {
     cardId: string;
     member: string;
@@ -321,6 +333,30 @@ export function parseScannedQr(raw: string): ParsedQrScan {
             },
           };
         }
+      }
+
+      // 1a-bis. Campaign Support Coupon Series QR
+      if (
+        (parsed.protocol === "alize-chain" ||
+          parsed.protocol === "alizé-chain") &&
+        parsed.type === "campaign-coupon-series"
+      ) {
+        return {
+          raw: trimmed,
+          kind: "campaign_coupon_series",
+          couponSeries: {
+            protocol: "alize-chain",
+            type: "campaign-coupon-series",
+            campaignId: Math.max(1, Number(parsed.campaignId) || 1),
+            seriesId: Math.max(1, Number(parsed.seriesId) || 1),
+            minEur: Math.max(1, Number(parsed.minEur) || 5),
+            maxEur: Math.max(5, Number(parsed.maxEur) || 5000),
+            split:
+              typeof parsed.split === "string" && parsed.split.trim()
+                ? parsed.split.trim()
+                : "80/10/10",
+          },
+        };
       }
 
       // 1b. Flux A: Venue / exhibition / article / news cultural action QR

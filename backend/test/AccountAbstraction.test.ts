@@ -721,6 +721,223 @@ describe("ERC-4337 v0.7 Account Abstraction (AlizeSmartAccount + Factory + Verif
       expect(infoAfter.staked).to.equal(false);
       expect(infoAfter.stake).to.equal(0n);
     });
+
+    it("dynamically authorizes each sender's own AlizeWallet via WalletFactory (send/approveSpender only) and sponsors atomic vault->approve->soutenir batch", async function () {
+      const ctx = await networkHelpers.loadFixture(deployAAFixture);
+      const {
+        adminMultisig,
+        foundationSigner,
+        bob,
+        carol,
+        other,
+        alize,
+        walletFactory,
+        membershipRegistry,
+        alizeStaking,
+        entryPoint,
+        factory,
+        paymaster,
+      } = ctx;
+
+      const walletFactoryAddr = await walletFactory.getAddress();
+      const alizeAddr = await alize.getAddress();
+      const stakingAddr = await alizeStaking.getAddress();
+
+      // Non-admin cannot set walletFactory
+      await expect(paymaster.connect(other).setWalletFactory(walletFactoryAddr)).to.be.revertedWithCustomError(
+        paymaster,
+        "AccessControlUnauthorizedAccount",
+      );
+
+      // Admin configures WalletFactory + allows ALZE token contract
+      await expect(paymaster.connect(adminMultisig).setWalletFactory(walletFactoryAddr))
+        .to.emit(paymaster, "WalletFactoryUpdated")
+        .withArgs(ethers.ZeroAddress, walletFactoryAddr);
+      await paymaster.connect(adminMultisig).setAllowedTarget(alizeAddr, true);
+
+      // Register bob as an active sponsorable ARTIST (MemberType.ARTIST)
+      await registerTestMember(ethers, ctx, bob, {
+        memberType: MemberType.ARTIST,
+        countryCode: "FR",
+        subdivisionCode: "75",
+      });
+      const bobWalletAddr = await walletFactory.walletOf(bob.address);
+
+      // Register a gasless AA Smart Account member via sponsored UserOp (receives 30% ALZE locked 30d in its AlizeWallet)
+      const aaOwner = ethers.Wallet.createRandom();
+      const salt = 0n;
+      const sender = await factory.getAccountAddress(aaOwner.address, salt);
+
+      const latest = await ethers.provider.getBlock("latest");
+      const nowTs = latest!.timestamp;
+      const accountIface = (await ethers.getContractFactory("AlizeSmartAccount")).interface;
+      const walletIface = (await ethers.getContractFactory("AlizeWallet")).interface;
+
+      const { attestation, signature: paymentSig } = await signPaymentAttestation(
+        ethers,
+        await membershipRegistry.getAddress(),
+        foundationSigner,
+        {
+          member: sender,
+          fiatAmountEur: REGISTRATION_FEE_EUR,
+          paymentRef: ethers.keccak256(ethers.toUtf8Bytes("aa-optionb-reg-1")),
+          countryCode: "FR",
+          subdivisionCode: "75",
+          deadline: BigInt(nowTs + 3600),
+          nonce: nextNonce(),
+        },
+      );
+
+      const registerCalldata = membershipRegistry.interface.encodeFunctionData("registerMember", [
+        MemberType.MEMBER,
+        "",
+        makeGeoLocation("FR", "75"),
+        ethers.ZeroAddress,
+        ethers.ZeroAddress,
+        0,
+        attestation,
+        paymentSig,
+      ]);
+
+      const regOpDraft = {
+        sender,
+        nonce: await entryPoint.getNonce(sender, 0n),
+        initCode: ethers.solidityPacked(
+          ["address", "bytes"],
+          [factory.target as string, factory.interface.encodeFunctionData("createAccount", [aaOwner.address, salt])],
+        ),
+        callData: accountIface.encodeFunctionData("execute", [
+          await membershipRegistry.getAddress(),
+          0n,
+          registerCalldata,
+        ]),
+        accountGasLimits: packUint128Pair(450_000n, 1_500_000n),
+        preVerificationGas: 60_000n,
+        gasFees: packUint128Pair(1n, 10_000_000_000n),
+        paymasterAndData: "0x",
+        signature: "0x",
+      };
+      const regPmHash = await paymaster.getHash(regOpDraft, nowTs + 600, 0);
+      const regOp = {
+        ...regOpDraft,
+        paymasterAndData: packPaymasterAndData(
+          await paymaster.getAddress(),
+          150_000n,
+          80_000n,
+          nowTs + 600,
+          0,
+          await foundationSigner.signMessage(ethers.getBytes(regPmHash)),
+        ),
+      };
+      regOp.signature = await aaOwner.signMessage(ethers.getBytes(await entryPoint.getUserOpHash(regOp)));
+      await (await entryPoint.connect(carol).handleOps([regOp], carol.address)).wait();
+
+      const senderWalletAddr = await walletFactory.walletOf(sender);
+      expect(senderWalletAddr).to.not.equal(ethers.ZeroAddress);
+
+      // Verify single-source-of-truth view helpers (`isTargetCallAllowed` & `isCallAllowed`)
+      const sendData = walletIface.encodeFunctionData("send", [sender, ethers.parseEther("15")]);
+      const approveSpenderData = walletIface.encodeFunctionData("approveSpender", [
+        alizeAddr,
+        stakingAddr,
+        ethers.parseEther("15"),
+      ]);
+      const payServiceData = walletIface.encodeFunctionData("payService", [bob.address, ethers.parseEther("5")]);
+      const depositData = walletIface.encodeFunctionData("deposit", [ethers.parseEther("5")]);
+
+      // 1. Own wallet allowed for send & approveSpender ONLY
+      expect(await paymaster.isTargetCallAllowed(sender, senderWalletAddr, sendData)).to.equal(true);
+      expect(await paymaster.isTargetCallAllowed(sender, senderWalletAddr, approveSpenderData)).to.equal(true);
+      expect(await paymaster.isTargetCallAllowed(sender, senderWalletAddr, payServiceData)).to.equal(false);
+      expect(await paymaster.isTargetCallAllowed(sender, senderWalletAddr, depositData)).to.equal(false);
+      expect(await paymaster.isTargetCallAllowed(sender, senderWalletAddr, "0x")).to.equal(false);
+
+      // 2. Another member's wallet strictly rejected (cross-user isolation)
+      expect(await paymaster.isTargetCallAllowed(sender, bobWalletAddr, sendData)).to.equal(false);
+
+      // Helper to build sponsored UserOp for `sender`
+      const buildOp = async (callData: string) => {
+        const blk = await ethers.provider.getBlock("latest");
+        const validUntil = blk!.timestamp + 600;
+        const draft = {
+          sender,
+          nonce: await entryPoint.getNonce(sender, 0n),
+          initCode: "0x",
+          callData,
+          accountGasLimits: packUint128Pair(300_000n, 800_000n),
+          preVerificationGas: 50_000n,
+          gasFees: packUint128Pair(1n, 10_000_000_000n),
+          paymasterAndData: "0x",
+          signature: "0x",
+        };
+        const pmHash = await paymaster.getHash(draft, validUntil, 0);
+        const fullOp = {
+          ...draft,
+          paymasterAndData: packPaymasterAndData(
+            await paymaster.getAddress(),
+            150_000n,
+            80_000n,
+            validUntil,
+            0,
+            await foundationSigner.signMessage(ethers.getBytes(pmHash)),
+          ),
+        };
+        fullOp.signature = await aaOwner.signMessage(ethers.getBytes(await entryPoint.getUserOpHash(fullOp)));
+        return fullOp;
+      };
+
+      // 3. On-chain rejection of forbidden wallet selector (`payService`) and cross-user wallet (`bobWalletAddr`)
+      const forbiddenSelectorCalldata = accountIface.encodeFunctionData("execute", [
+        senderWalletAddr,
+        0n,
+        payServiceData,
+      ]);
+      expect(await paymaster.isCallAllowed(sender, forbiddenSelectorCalldata)).to.equal(false);
+      await expect(entryPoint.connect(carol).handleOps([await buildOp(forbiddenSelectorCalldata)], carol.address))
+        .to.be.revertedWithCustomError(entryPoint, "FailedOp")
+        .withArgs(0n, "AA34 signature error");
+
+      const crossUserWalletCalldata = accountIface.encodeFunctionData("execute", [bobWalletAddr, 0n, sendData]);
+      expect(await paymaster.isCallAllowed(sender, crossUserWalletCalldata)).to.equal(false);
+      await expect(entryPoint.connect(carol).handleOps([await buildOp(crossUserWalletCalldata)], carol.address))
+        .to.be.revertedWithCustomError(entryPoint, "FailedOp")
+        .withArgs(0n, "AA34 signature error");
+
+      // 4. Advance past 30-day probation so member's AlizeWallet balance is unlocked
+      await networkHelpers.time.increase(30 * 24 * 3600 + 60);
+      const senderWallet = await ethers.getContractAt("AlizeWallet", senderWalletAddr);
+      const unlocked = await senderWallet.unlockedBalance();
+      expect(unlocked).to.be.greaterThanOrEqual(ethers.parseEther("15"));
+
+      // 5. Execute 1 atomic 0-gas executeBatch: AlizeWallet.send -> Alize.approve -> AlizeStaking.soutenir
+      const supportAmount = ethers.parseEther("15");
+      const approveCall = alize.interface.encodeFunctionData("approve", [stakingAddr, supportAmount]);
+      const soutenirCall = alizeStaking.interface.encodeFunctionData("soutenir", [bob.address, supportAmount, 5000]);
+      const batchCalldata = accountIface.encodeFunctionData("executeBatch", [
+        [senderWalletAddr, alizeAddr, stakingAddr],
+        [0n, 0n, 0n],
+        [sendData, approveCall, soutenirCall],
+      ]);
+
+      expect(await paymaster.isCallAllowed(sender, batchCalldata)).to.equal(true);
+      await expect(entryPoint.connect(carol).handleOps([await buildOp(batchCalldata)], carol.address))
+        .to.emit(paymaster, "UserOpSponsored")
+        .and.to.emit(alizeStaking, "SoutienStaked")
+        .withArgs(sender, bob.address, supportAmount, 5000);
+
+      // Verify on-chain delegation position created & sender paid 0 native gas
+      const pos = await alizeStaking.getDelegation(sender, bob.address);
+      expect(pos.exists).to.equal(true);
+      expect(pos.donatedAmount).to.equal(ethers.parseEther("7.5"));
+      expect(pos.retainedAmount).to.equal(ethers.parseEther("7.5"));
+      expect(await ethers.provider.getBalance(sender)).to.equal(0n);
+
+      // 6. Disabling walletFactory (setWalletFactory(ZeroAddress)) immediately revokes dynamic wallet sponsorship
+      await expect(paymaster.connect(adminMultisig).setWalletFactory(ethers.ZeroAddress))
+        .to.emit(paymaster, "WalletFactoryUpdated")
+        .withArgs(walletFactoryAddr, ethers.ZeroAddress);
+      expect(await paymaster.isCallAllowed(sender, batchCalldata)).to.equal(false);
+    });
   });
 
   // ---------------------------------------------------------------------------

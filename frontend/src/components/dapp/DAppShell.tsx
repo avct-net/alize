@@ -11,6 +11,7 @@ import {
   Home,
   LogOut,
   Megaphone,
+  Menu,
   Moon,
   Newspaper,
   Orbit,
@@ -80,6 +81,11 @@ import {
 } from "./QrScannerPanel";
 import { ActiveCampaignSection } from "./ActiveCampaignSection";
 import { RegionalNewsSection } from "./RegionalNewsSection";
+import {
+  AlizeLogoMark,
+  InviteFriendCompactCard,
+  WebBurgerMenu,
+} from "./WebBurgerMenu";
 import { activeChainId, ensureActiveChainInWallet } from "@/lib/wagmi";
 
 type DAppTab = "home" | "ecosystem" | "qr" | "activity" | "account";
@@ -170,6 +176,7 @@ export function DAppShell({
   >("main");
   const [homeActionsOpen, setHomeActionsOpen] = useState(false);
   const [accountView, setAccountView] = useState<AccountSubViewMode>("main");
+  const [burgerOpen, setBurgerOpen] = useState(false);
   const [ecosystemSection, setEcosystemSection] =
     useState<EcosystemSection>("main");
   const [showManageQr, setShowManageQr] = useState(false);
@@ -637,8 +644,8 @@ export function DAppShell({
         <div className="space-y-6">
           {/* Brand & territory */}
           <div className="flex items-center gap-3 px-1">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#00A4EB] text-sm font-black tracking-tight text-white shadow-[0_4px_14px_rgba(0,164,235,0.28)] dark:bg-[#14C0EB] dark:text-black dark:shadow-none">
-              AZ
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-neutral-950 text-white shadow-sm dark:bg-white dark:text-neutral-950">
+              <AlizeLogoMark className="h-5 w-5" />
             </div>
             <div className="min-w-0">
               <div className="truncate text-[16px] font-bold tracking-tight text-neutral-950 dark:text-white">
@@ -770,8 +777,9 @@ export function DAppShell({
           </nav>
         </div>
 
-        {/* Bottom sidebar controls: Language, Theme & Member quick profile */}
+        {/* Bottom sidebar controls: Invite Friend, Language, Theme & Member quick profile */}
         <div className="space-y-3 border-t border-neutral-200/70 pt-4 dark:border-neutral-800">
+          <InviteFriendCompactCard memberAddress={membership.memberAddress} />
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -843,6 +851,38 @@ export function DAppShell({
           </div>
         </div>
       </aside>
+
+      {/* Mobile-web compact top bar with Burger Menu (mirrors React Native app) */}
+      <header className="flex h-12 shrink-0 items-center justify-between border-b border-neutral-100 bg-white px-4 dark:border-neutral-800 dark:bg-neutral-950 lg:hidden">
+        <div className="flex items-center gap-2">
+          <AlizeLogoMark className="h-5 w-5 text-neutral-950 dark:text-white" />
+          <div className="flex items-baseline gap-1.5 leading-none">
+            <span className="text-[15px] font-bold tracking-tight text-neutral-950 dark:text-white">
+              Alize
+            </span>
+            <span className="text-[11px] font-light tracking-wider text-neutral-500 dark:text-neutral-400">
+              ALZE
+            </span>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => setBurgerOpen(true)}
+          aria-label="Menu"
+          className="flex h-9 w-9 items-center justify-center rounded-full text-neutral-900 transition hover:bg-neutral-100 dark:text-white dark:hover:bg-neutral-800"
+        >
+          <Menu className="h-5 w-5" strokeWidth={2} />
+        </button>
+      </header>
+
+      <WebBurgerMenu
+        open={burgerOpen}
+        onClose={() => setBurgerOpen(false)}
+        session={session}
+        membership={membership}
+        initials={initials}
+        onSignOut={onSignOut}
+      />
 
       {/* Main scrollable content area */}
       <div className="alize-scroll min-h-0 flex-1 overflow-y-auto">
@@ -1715,12 +1755,14 @@ export function DAppShell({
           <EcosystemView
             section={ecosystemSection}
             onSelectSection={setEcosystemSection}
+            session={session}
             membership={membership}
             ircPercent={ircPercent}
             icePercent={icePercent}
             nearbyVenuesCount={nearbyVenuesCount}
             scannedActivities={scannedActivities}
             onActionRecorded={handleActionRecorded}
+            onOpenQrScanner={() => selectTab("qr")}
           />
         )}
 

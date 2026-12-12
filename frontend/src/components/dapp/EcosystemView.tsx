@@ -23,14 +23,40 @@ import {
   Ticket,
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
+import {
+  encodeFunctionData,
+  isAddress,
+  keccak256,
+  toBytes,
+  zeroAddress,
+  type Address,
+} from "viem";
+import { usePublicClient } from "wagmi";
 import { useI18n } from "@/i18n/I18nProvider";
+import {
+  deriveAASessionOwner,
+  resolveRealSmartAccountAddress,
+  sendSponsoredAlizeUserOp,
+} from "@/lib/aaClient";
 import type { PublicActorRecord } from "@/lib/actors";
-import type { StoredMembership } from "@/lib/authAccount";
+import type { AuthSession, StoredMembership } from "@/lib/authAccount";
+import {
+  AA_CONFIG,
+  ACTION_VALIDATOR_ABI,
+  ACTION_VALIDATOR_TYPES,
+  CONTRACT_ADDRESSES,
+  MEMBERSHIP_CARD_ABI,
+} from "@/lib/contracts";
 import {
   buildCampaignHighlightCards,
   type ActiveCampaignData,
 } from "@/lib/campaignTypes";
-import { resolveRegionCode } from "@/lib/geo";
+import {
+  encodeCountryCode,
+  encodeRegionCode,
+  encodeSubdivisionCode,
+  resolveRegionCode,
+} from "@/lib/geo";
 import { getMemberTypeMeta, MemberTypeId } from "@/lib/memberTypes";
 import {
   formatNewsDateRange,
@@ -40,6 +66,8 @@ import {
 } from "@/lib/newsTypes";
 import { buildNewsActionQrPayload } from "@/lib/qrPayload";
 import { generateSimulatedRating } from "@/lib/rating";
+import { activeChainId } from "@/lib/wagmi";
+import { EcosystemSponsorshipView } from "./EcosystemSponsorshipView";
 import type { RecordedActivityItem } from "./QrScannerPanel";
 
 export type EcosystemSection =
@@ -60,12 +88,14 @@ interface EcosystemActor extends PublicActorRecord {
 interface EcosystemViewProps {
   section: EcosystemSection;
   onSelectSection: (section: EcosystemSection) => void;
+  session: AuthSession;
   membership: StoredMembership;
   ircPercent: string;
   icePercent: string;
   nearbyVenuesCount: number;
   scannedActivities: RecordedActivityItem[];
   onActionRecorded: (item: RecordedActivityItem) => void;
+  onOpenQrScanner?: () => void;
 }
 
 type DirectoryFilter = "all" | "dept" | "venues" | "artists" | "networks";
@@ -102,14 +132,17 @@ function SubViewHeader({
 export function EcosystemView({
   section,
   onSelectSection,
+  session,
   membership,
   ircPercent,
   icePercent,
   nearbyVenuesCount,
   scannedActivities,
   onActionRecorded,
+  onOpenQrScanner,
 }: EcosystemViewProps) {
   const { locale, t } = useI18n();
+  const publicClient = usePublicClient({ chainId: activeChainId });
 
   const [actors, setActors] = useState<EcosystemActor[]>([]);
   const [otherActors, setOtherActors] = useState<EcosystemActor[]>([]);
@@ -312,6 +345,93 @@ export function EcosystemView({
         }
 
         if (data.newlyCredited) {
+          let onChainTxHash: string | undefined;
+          if (
+            publicClient &&
+            membership.mode === "onchain" &&
+            session.authMethod !== "metamask" &&
+            AA_CONFIG.isConfigured
+          ) {
+            try {
+              const aaIdentifier = `${session.authMethod}:${session.email || session.address}`;
+              const { smartAccountAddress } =
+                await resolveRealSmartAccountAddress(publicClient, aaIdentifier);
+              let cardId = BigInt(membership.cardId || "0");
+              try {
+                const liveCard = await publicClient.readContract({
+                  address: CONTRACT_ADDRESSES.MembershipCard,
+                  abi: MEMBERSHIP_CARD_ABI,
+                  functionName: "cardOf",
+                  args: [smartAccountAddress],
+                });
+                if (liveCard > 0n) cardId = liveCard;
+              } catch {
+                // Keep stored cardId
+              }
+              const countryCode = (
+                item.countryCode ||
+                membership.location.countryCode ||
+                "FR"
+              ).toUpperCase();
+              const subdivisionCode = (
+                item.departmentCode ||
+                membership.location.departmentCode ||
+                "30"
+              ).toUpperCase();
+              const regionCode =
+                item.regionCode ||
+                membership.location.regionCode ||
+                resolveRegionCode(countryCode, subdivisionCode);
+              const venue: Address =
+                item.authorAddress && isAddress(item.authorAddress)
+                  ? item.authorAddress
+                  : zeroAddress;
+              const request = {
+                member: smartAccountAddress,
+                cardId,
+                serviceId: 2n,
+                venue,
+                location: {
+                  countryCode: encodeCountryCode(countryCode),
+                  regionCode: encodeRegionCode(regionCode),
+                  subdivisionCode: encodeSubdivisionCode(subdivisionCode),
+                },
+                nonce: BigInt(
+                  keccak256(toBytes(`alize:news-share:${item.id.trim()}`)),
+                ),
+                deadline: BigInt(Math.floor(Date.now() / 1000) + 300),
+              };
+              const owner = deriveAASessionOwner(aaIdentifier);
+              const sig = await owner.signTypedData({
+                domain: {
+                  name: "AlizeActionValidator",
+                  version: "1",
+                  chainId: activeChainId,
+                  verifyingContract: CONTRACT_ADDRESSES.ActionValidator,
+                },
+                types: ACTION_VALIDATOR_TYPES,
+                primaryType: "AccessRequest",
+                message: request,
+              });
+              const callData = encodeFunctionData({
+                abi: ACTION_VALIDATOR_ABI,
+                functionName: "validateAction",
+                args: [request, sig],
+              });
+              const aaRes = await sendSponsoredAlizeUserOp({
+                publicClient,
+                chainId: activeChainId,
+                identifier: aaIdentifier,
+                target: CONTRACT_ADDRESSES.ActionValidator,
+                data: callData,
+                callGasLimit: 650_000n,
+              });
+              onChainTxHash = aaRes.txHash;
+            } catch {
+              // Keep off-chain IRC/ICE credit if member isn't active or already claimed
+            }
+          }
+
           onActionRecorded({
             id: `news-share-${item.id}-${Date.now()}`,
             title: t("dapp.ecosystem.news.sharedActivityTitle", {
@@ -319,14 +439,17 @@ export function EcosystemView({
             }),
             venueName: item.authorName,
             actionKind: "NEWS_SHARE",
-            serviceId: 3,
+            serviceId: 2,
             locationLabel: item.locationLabel,
-            mode: "poc_simulated",
+            mode: onChainTxHash ? "onchain" : "poc_simulated",
+            txHash: onChainTxHash,
             timestamp: new Date().toISOString(),
           });
           setShareToast({
             id: item.id,
-            message: t("dapp.ecosystem.news.sharedBoostSuccess"),
+            message: onChainTxHash
+              ? "Actualité partagée ! +2 ALZE • +0,8 % IRC • +1,2 % ICE crédités on-chain."
+              : t("dapp.ecosystem.news.sharedBoostSuccess"),
           });
         } else {
           setShareToast({
@@ -1178,160 +1301,22 @@ export function EcosystemView({
     );
   }
 
-  // 3. PARRAINAGE
+  // 3. PARRAINAGE (connected on-chain, 8 sponsorableTypes + ALZE check + soutien modal)
   if (section === "sponsorship") {
-    const shareLabel =
-      membership.donationShareBps === 0
-        ? t("boost.zeroPercentLoan")
-        : `${(membership.donationShareBps ?? 0) / 100}%`;
-
-    const renderBoostableCard = (actor: EcosystemActor) => {
-      const isOnboardingBoost =
-        Boolean(membership.boostBeneficiaryName) &&
-        membership.boostBeneficiaryName?.trim().toLowerCase() ===
-          actor.name.trim().toLowerCase();
-      const isSupported =
-        isOnboardingBoost ||
-        extraSupports.includes(actor.address.toLowerCase());
-      const { rating, votes } = generateSimulatedRating(
-        `${actor.id}-${actor.name}`,
-      );
-
-      return (
-        <div
-          key={actor.id}
-          className="rounded-2xl border border-neutral-100 bg-white p-3.5 shadow-[0_4px_16px_rgba(0,0,0,0.04)] dark:border-neutral-800 dark:bg-neutral-900 dark:shadow-none"
-        >
-          <div className="flex items-start gap-3">
-            <img
-              src={actor.images[0] || "/venues/cacn-1.svg"}
-              alt={actor.name}
-              className="h-14 w-14 shrink-0 rounded-xl bg-neutral-100 object-cover dark:bg-neutral-800"
-            />
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-sm font-bold text-neutral-950 dark:text-white">
-                {actor.name}{" "}
-                {actor.sigle && (
-                  <span className="font-normal text-neutral-400">
-                    {actor.sigle}
-                  </span>
-                )}
-              </div>
-              <div className="mt-1 flex items-center gap-2 text-[11px] text-neutral-500 dark:text-neutral-400">
-                <span>
-                  {actor.communeName} ({actor.departmentCode})
-                </span>
-                <span>•</span>
-                <span className="inline-flex items-center gap-0.5 text-neutral-700 dark:text-neutral-300">
-                  <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
-                  {rating} ({votes})
-                </span>
-              </div>
-              <div className="mt-2.5 flex items-center justify-end">
-                {isOnboardingBoost ? (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400">
-                    <Check className="h-3 w-3" />
-                    {t("dapp.ecosystem.sponsorship.sponsoredBadge")}
-                  </span>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => toggleExtraSupport(actor.address)}
-                    className={`inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-semibold transition active:scale-95 ${
-                      isSupported
-                        ? "bg-emerald-600 text-white dark:bg-emerald-500"
-                        : "bg-black text-white hover:bg-neutral-800 dark:bg-white dark:text-black"
-                    }`}
-                  >
-                    {isSupported ? (
-                      <>
-                        <Check className="h-3.5 w-3.5" />
-                        <span>
-                          {t("dapp.ecosystem.sponsorship.supportedBtn")}
-                        </span>
-                      </>
-                    ) : (
-                      <span>{t("dapp.ecosystem.sponsorship.supportBtn")}</span>
-                    )}
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-      );
-    };
-
     return (
       <div className="flex flex-col">
         <SubViewHeader
           title={t("dapp.ecosystem.menu.sponsorshipTitle")}
           onBack={() => onSelectSection("main")}
         />
-        <div className="space-y-4 px-4 py-4 lg:mx-auto lg:w-full lg:max-w-5xl lg:px-8 lg:py-6">
-          {/* Active onboarding collectivelyBoost card */}
-          <div className="rounded-2xl bg-neutral-950 p-4 text-white dark:border dark:border-neutral-800 dark:bg-neutral-900">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-[#14C0EB]">
-              <HeartHandshake className="h-4 w-4" />
-              <span>{t("dapp.ecosystem.sponsorship.activeTitle")}</span>
-            </div>
-            {membership.boostBeneficiaryName ? (
-              <div className="mt-2">
-                <div className="text-base font-bold">
-                  {membership.boostBeneficiaryName}
-                </div>
-                <div className="mt-1 text-xs text-neutral-300">
-                  {t("dapp.ecosystem.sponsorship.activeMeta", {
-                    share: shareLabel,
-                  })}
-                </div>
-              </div>
-            ) : (
-              <p className="mt-2 text-xs leading-relaxed text-neutral-300">
-                {t("dapp.ecosystem.sponsorship.noneActive")}
-              </p>
-            )}
-          </div>
-
-          <div>
-            <h2 className="px-1 text-sm font-bold text-neutral-950 dark:text-white">
-              {t("dapp.ecosystem.sponsorship.eligibleTitle")}
-            </h2>
-            <p className="mt-0.5 px-1 text-xs text-neutral-500 dark:text-neutral-400">
-              {t("dapp.ecosystem.sponsorship.eligibleSubtitle")}
-            </p>
-          </div>
-
-          {totalBoostableCount === 0 ? (
-            <div className="rounded-2xl border border-dashed border-neutral-200 p-6 text-center text-xs text-neutral-500 dark:border-neutral-800">
-              {t("dapp.ecosystem.sponsorship.empty")}
-            </div>
-          ) : (
-            <div className="space-y-4">
-              {boostableInDept.length > 0 && (
-                <div className="space-y-2.5">
-                  <div className="px-1 text-[11px] font-semibold tracking-wide text-neutral-500 uppercase dark:text-neutral-400">
-                    {t("dapp.ecosystem.sponsorship.inYourDept")}
-                  </div>
-                  <div className="space-y-2.5 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0">
-                    {boostableInDept.map(renderBoostableCard)}
-                  </div>
-                </div>
-              )}
-
-              {boostableOther.length > 0 && (
-                <div className="space-y-2.5">
-                  <div className="px-1 text-[11px] font-semibold tracking-wide text-neutral-500 uppercase dark:text-neutral-400">
-                    {t("dapp.ecosystem.sponsorship.otherDepts")}
-                  </div>
-                  <div className="space-y-2.5 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0">
-                    {boostableOther.map(renderBoostableCard)}
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
+        <EcosystemSponsorshipView
+          session={session}
+          membership={membership}
+          actorsInDept={actors}
+          otherActors={otherActors}
+          onGoNews={() => onSelectSection("news")}
+          onGoQr={() => onOpenQrScanner?.()}
+        />
       </div>
     );
   }

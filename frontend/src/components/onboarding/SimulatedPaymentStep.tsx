@@ -56,6 +56,7 @@ interface SimulatedPaymentStepProps {
   profileImageUrl: string | null;
   boostBeneficiary: EnrichedActor | null;
   donationShareBps: number;
+  sponsorAddress?: Address | null;
   onBack: () => void;
   onCompleted: (membership: StoredMembership) => void;
 }
@@ -83,6 +84,7 @@ export function SimulatedPaymentStep({
   profileImageUrl,
   boostBeneficiary,
   donationShareBps,
+  sponsorAddress,
   onBack,
   onCompleted,
 }: SimulatedPaymentStepProps) {
@@ -127,7 +129,7 @@ export function SimulatedPaymentStep({
   });
 
   const registrationFeeEurWei =
-    feeConfig?.registrationFeeEur ?? 30n * 10n ** 18n;
+    feeConfig?.registrationFeeEur ?? 8n * 10n ** 18n;
   const registrationFeeEur = Number(formatUnits(registrationFeeEurWei, 18));
   const memberSharePct = feeConfig ? Number(feeConfig.memberShareBps) / 100 : 30;
   const boostSharePct = feeConfig
@@ -197,6 +199,31 @@ export function SimulatedPaymentStep({
       let txHash: Hex | undefined;
 
       if (!simulateOnly) {
+        // Validate sponsor on-chain before submitting so an inactive/self referral never reverts registration
+        let effectiveSponsor: Address = zeroAddress;
+        if (
+          sponsorAddress &&
+          sponsorAddress.toLowerCase() !== targetAddress.toLowerCase()
+        ) {
+          if (publicClient) {
+            try {
+              const sponsorActive = await publicClient.readContract({
+                address: CONTRACT_ADDRESSES.MembershipRegistry,
+                abi: MEMBERSHIP_REGISTRY_ABI,
+                functionName: "isActive",
+                args: [sponsorAddress],
+              });
+              if (sponsorActive) {
+                effectiveSponsor = sponsorAddress;
+              }
+            } catch {
+              effectiveSponsor = zeroAddress;
+            }
+          } else {
+            effectiveSponsor = sponsorAddress;
+          }
+        }
+
         const registerArgs = [
           memberType,
           "",
@@ -205,7 +232,7 @@ export function SimulatedPaymentStep({
             regionCode: encodeRegionCode(resolvedRegionCode),
             subdivisionCode: encodeSubdivisionCode(location.departmentCode),
           },
-          zeroAddress,
+          effectiveSponsor,
           boostBeneficiary ? boostBeneficiary.address : zeroAddress,
           boostBeneficiary ? donationShareBps : 0,
           {

@@ -7,6 +7,7 @@ import {ERC4337Utils} from "@openzeppelin/contracts/account/utils/draft-ERC4337U
 import {IEntryPoint, IPaymaster, PackedUserOperation} from "@openzeppelin/contracts/interfaces/draft-IERC4337.sol";
 import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
 import {MessageHashUtils} from "@openzeppelin/contracts/utils/cryptography/MessageHashUtils.sol";
+import {IWalletFactory} from "../interfaces/IWalletFactory.sol";
 import {ZeroAddressNotAllowed} from "../types/AlizeTypes.sol";
 
 /**
@@ -38,13 +39,23 @@ contract AlizeVerifyingPaymaster is AccessControl, Pausable, IPaymaster {
     /// @dev Selector of `AlizeSmartAccount.executeBatch(address[],uint256[],bytes[])`.
     bytes4 private constant EXECUTE_BATCH_SELECTOR = bytes4(keccak256("executeBatch(address[],uint256[],bytes[])"));
 
+    /// @dev Selector of `AlizeWallet.send(address,uint256)`.
+    bytes4 private constant WALLET_SEND_SELECTOR = bytes4(keccak256("send(address,uint256)"));
+
+    /// @dev Selector of `AlizeWallet.approveSpender(address,address,uint256)`.
+    bytes4 private constant WALLET_APPROVE_SPENDER_SELECTOR =
+        bytes4(keccak256("approveSpender(address,address,uint256)"));
+
     /// @notice Configured EntryPoint v0.7 contract.
     IEntryPoint public immutable entryPoint;
 
     /// @notice Off-chain backend signer authorizing gas sponsorship.
     address public verifyingSigner;
 
-    /// @notice When true, only calls targeting `allowedTargets` are eligible for sponsorship.
+    /// @notice Optional WalletFactory enabling dynamic sponsorship of each sender's own AlizeWallet clone.
+    IWalletFactory public walletFactory;
+
+    /// @notice When true, only calls targeting `allowedTargets` (or the sender's own AlizeWallet) are eligible.
     bool public enforceTargetWhitelist;
 
     /// @notice Whitelisted destination contracts when `enforceTargetWhitelist` is enabled.
@@ -52,6 +63,9 @@ contract AlizeVerifyingPaymaster is AccessControl, Pausable, IPaymaster {
 
     /// @notice Emitted when the off-chain verifying signer is updated.
     event VerifyingSignerUpdated(address indexed previousSigner, address indexed newSigner);
+
+    /// @notice Emitted when the WalletFactory reference used for dynamic AlizeWallet whitelisting is updated.
+    event WalletFactoryUpdated(address indexed previousFactory, address indexed newFactory);
 
     /// @notice Emitted when target whitelisting mode is toggled.
     event TargetWhitelistModeUpdated(bool enforced);
@@ -142,7 +156,7 @@ contract AlizeVerifyingPaymaster is AccessControl, Pausable, IPaymaster {
         uint48 validAfter = uint48(bytes6(pmAndData[PAYMASTER_DATA_OFFSET + 6:SIGNATURE_OFFSET]));
         bytes calldata signature = pmAndData[SIGNATURE_OFFSET:];
 
-        if (enforceTargetWhitelist && !_isCallDataAllowed(userOp.callData)) {
+        if (enforceTargetWhitelist && !_isCallDataAllowed(userOp.sender, userOp.callData)) {
             return ("", ERC4337Utils.packValidationData(false, validAfter, validUntil));
         }
 
@@ -191,6 +205,44 @@ contract AlizeVerifyingPaymaster is AccessControl, Pausable, IPaymaster {
         emit AllowedTargetUpdated(target, allowed);
     }
 
+    /**
+     * @notice Sets the WalletFactory used to dynamically authorize each sender's own AlizeWallet clone.
+     * @dev Passing `address(0)` disables dynamic wallet sponsoring without pausing the Paymaster.
+     * @param newFactory WalletFactory address (or `address(0)` to disable).
+     */
+    function setWalletFactory(address newFactory) external onlyRole(DEFAULT_ADMIN_ROLE) {
+        address prev = address(walletFactory);
+        walletFactory = IWalletFactory(newFactory);
+        emit WalletFactoryUpdated(prev, newFactory);
+    }
+
+    /**
+     * @notice Single on-chain source of truth checking whether `sender` may execute `callData` under Paymaster policy.
+     * @dev Called off-chain by `/api/aa/paymaster` so server and on-chain whitelist rules never diverge.
+     * @param sender Smart account address (`userOp.sender`).
+     * @param callData Encoded `AlizeSmartAccount.execute` or `executeBatch` calldata.
+     * @return True if the call is permitted under current Paymaster whitelist policy.
+     */
+    function isCallAllowed(address sender, bytes calldata callData) external view returns (bool) {
+        if (!enforceTargetWhitelist) {
+            return true;
+        }
+        return _isCallDataAllowed(sender, callData);
+    }
+
+    /**
+     * @notice Checks whether `sender` is allowed to invoke `target` with `innerData`.
+     * @dev Permits globally whitelisted Alize contracts (`allowedTargets[target]`) OR the sender's own
+     *      `AlizeWallet` clone (`walletFactory.walletOf(sender) == target`) strictly for `send` or `approveSpender`.
+     */
+    function isTargetCallAllowed(
+        address sender,
+        address target,
+        bytes calldata innerData
+    ) external view returns (bool) {
+        return _isTargetCallAllowed(sender, target, innerData);
+    }
+
     function pause() external onlyRole(DEFAULT_ADMIN_ROLE) {
         _pause();
     }
@@ -224,23 +276,30 @@ contract AlizeVerifyingPaymaster is AccessControl, Pausable, IPaymaster {
     }
 
     /**
-     * @dev Checks that `callData` calls `execute` or `executeBatch` strictly against whitelisted targets.
+     * @dev Checks that `callData` calls `execute` or `executeBatch` strictly against allowed targets
+     *      (globally whitelisted protocol contracts OR the sender's own AlizeWallet for `send`/`approveSpender`).
      */
-    function _isCallDataAllowed(bytes calldata callData) private view returns (bool) {
+    function _isCallDataAllowed(address sender, bytes calldata callData) private view returns (bool) {
         if (callData.length < 4) return false;
         bytes4 selector = bytes4(callData[:4]);
 
         if (selector == EXECUTE_SELECTOR) {
-            if (callData.length < 36) return false;
-            address target = abi.decode(callData[4:36], (address));
-            return allowedTargets[target];
+            // Minimum ABI-encoded length for execute(address,uint256,bytes): 4 + 32*4 = 132 bytes
+            if (callData.length < 132) return false;
+            (address target, , bytes memory innerData) = abi.decode(callData[4:], (address, uint256, bytes));
+            return _isTargetCallAllowed(sender, target, innerData);
         }
 
         if (selector == EXECUTE_BATCH_SELECTOR) {
-            (address[] memory targets, , ) = abi.decode(callData[4:], (address[], uint256[], bytes[]));
-            if (targets.length == 0) return false;
+            // Minimum ABI-encoded length for executeBatch(address[],uint256[],bytes[]): 4 + 32*6 = 196 bytes
+            if (callData.length < 196) return false;
+            (address[] memory targets, , bytes[] memory datas) = abi.decode(
+                callData[4:],
+                (address[], uint256[], bytes[])
+            );
+            if (targets.length == 0 || targets.length != datas.length) return false;
             for (uint256 i = 0; i < targets.length; ++i) {
-                if (!allowedTargets[targets[i]]) {
+                if (!_isTargetCallAllowed(sender, targets[i], datas[i])) {
                     return false;
                 }
             }
@@ -248,6 +307,33 @@ contract AlizeVerifyingPaymaster is AccessControl, Pausable, IPaymaster {
         }
 
         return false;
+    }
+
+    /**
+     * @dev Evaluates per-target sponsorship eligibility for `sender`.
+     */
+    function _isTargetCallAllowed(
+        address sender,
+        address target,
+        bytes memory innerData
+    ) private view returns (bool) {
+        if (allowedTargets[target]) {
+            return true;
+        }
+        if (address(walletFactory) == address(0) || sender == address(0) || target == address(0)) {
+            return false;
+        }
+        if (walletFactory.walletOf(sender) != target) {
+            return false;
+        }
+        if (innerData.length < 4) {
+            return false;
+        }
+        bytes4 innerSelector;
+        assembly ("memory-safe") {
+            innerSelector := mload(add(innerData, 32))
+        }
+        return innerSelector == WALLET_SEND_SELECTOR || innerSelector == WALLET_APPROVE_SPENDER_SELECTOR;
     }
 
     receive() external payable {

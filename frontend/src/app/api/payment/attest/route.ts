@@ -100,10 +100,10 @@ export async function POST(request: NextRequest) {
       console.warn("Oracle heartbeat check skipped:", oracleErr);
     }
 
-    // Default 30 EUR (18 decimals) matching ../backend/scripts/deploy.ts
+    // Default 8 EUR (18 decimals) matching ../backend/scripts/deploy.ts
     const fiatAmountEur = body.fiatAmountEur
       ? BigInt(body.fiatAmountEur)
-      : 30n * 10n ** 18n;
+      : 8n * 10n ** 18n;
     const locationHash = computeLocationHash(
       body.countryCode || "FR",
       body.subdivisionCode || "",
