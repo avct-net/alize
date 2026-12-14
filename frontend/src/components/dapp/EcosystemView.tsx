@@ -424,7 +424,7 @@ export function EcosystemView({
                 identifier: aaIdentifier,
                 target: CONTRACT_ADDRESSES.ActionValidator,
                 data: callData,
-                callGasLimit: 650_000n,
+                callGasLimit: 1_600_000n,
               });
               onChainTxHash = aaRes.txHash;
             } catch {

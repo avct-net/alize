@@ -224,6 +224,35 @@ export function SimulatedPaymentStep({
           }
         }
 
+        // Validate optional boostBeneficiary on-chain so off-chain seed venues never revert registration
+        let effectiveBoostBeneficiary: Address = zeroAddress;
+        let effectiveDonationShareBps = 0;
+        if (
+          boostBeneficiary &&
+          boostBeneficiary.address.toLowerCase() !== targetAddress.toLowerCase()
+        ) {
+          if (publicClient) {
+            try {
+              const canBoost = await publicClient.readContract({
+                address: CONTRACT_ADDRESSES.MembershipRegistry,
+                abi: MEMBERSHIP_REGISTRY_ABI,
+                functionName: "isBoostable",
+                args: [boostBeneficiary.address],
+              });
+              if (canBoost) {
+                effectiveBoostBeneficiary = boostBeneficiary.address;
+                effectiveDonationShareBps = donationShareBps;
+              }
+            } catch {
+              effectiveBoostBeneficiary = zeroAddress;
+              effectiveDonationShareBps = 0;
+            }
+          } else {
+            effectiveBoostBeneficiary = boostBeneficiary.address;
+            effectiveDonationShareBps = donationShareBps;
+          }
+        }
+
         const registerArgs = [
           memberType,
           "",
@@ -233,8 +262,8 @@ export function SimulatedPaymentStep({
             subdivisionCode: encodeSubdivisionCode(location.departmentCode),
           },
           effectiveSponsor,
-          boostBeneficiary ? boostBeneficiary.address : zeroAddress,
-          boostBeneficiary ? donationShareBps : 0,
+          effectiveBoostBeneficiary,
+          effectiveDonationShareBps,
           {
             member: attestData.payment.member,
             fiatAmountEur: BigInt(attestData.payment.fiatAmountEur),

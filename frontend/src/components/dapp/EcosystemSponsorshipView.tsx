@@ -371,7 +371,7 @@ export function EcosystemSponsorshipView({
           chainId: activeChainId,
           identifier: aaIdentifier,
           calls,
-          callGasLimit: pullsFromVault ? 1_400_000n : 1_100_000n,
+          callGasLimit: pullsFromVault ? 2_000_000n : 1_600_000n,
         });
         setTxSuccessHash(res.txHash);
       } else {
