@@ -7,6 +7,7 @@ import {
   Loader2,
   MapPin,
   Megaphone,
+  QrCode,
   X,
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
@@ -129,7 +130,6 @@ export function RegionalNewsSection({
         <div className="no-scrollbar -mx-3 -mt-2 -mb-3 flex snap-x snap-mandatory gap-3.5 overflow-x-auto scroll-pl-3 px-3 pt-4 pb-6">
           {filteredItems.map((item) => {
             const ircDisplay = (item.authorIrcScore ?? 50).toFixed(1);
-            const qrValue = buildNewsQrValue(item);
 
             return (
               <button
@@ -177,15 +177,9 @@ export function RegionalNewsSection({
                     </span>
                     <span
                       aria-hidden="true"
-                      className="inline-flex rounded bg-white p-0.5 text-neutral-950 dark:bg-white dark:text-neutral-950"
+                      className="inline-flex items-center justify-center rounded-md bg-white p-1 text-neutral-950"
                     >
-                      <QRCodeSVG
-                        value={qrValue}
-                        size={26}
-                        level="L"
-                        bgColor="#ffffff"
-                        fgColor="#0a0a0a"
-                      />
+                      <QrCode className="h-[22px] w-[22px]" strokeWidth={2} />
                     </span>
                   </div>
                 </div>

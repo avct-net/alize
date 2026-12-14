@@ -1,5 +1,7 @@
 import {
   concatHex,
+  decodeErrorResult,
+  decodeEventLog,
   encodeFunctionData,
   http,
   keccak256,
@@ -55,6 +57,70 @@ export async function resolveRealSmartAccountAddress(
     ownerAddress: owner.address,
     smartAccountAddress,
   };
+}
+
+const ALIZE_REVERT_ERRORS_ABI = [
+  { type: "error", name: "ExecutionFailed", inputs: [{ name: "reason", type: "bytes" }] },
+  { type: "error", name: "MemberNotActive", inputs: [{ name: "member", type: "address" }] },
+  { type: "error", name: "MemberAlreadyRegistered", inputs: [{ name: "member", type: "address" }] },
+  { type: "error", name: "InvalidCardId", inputs: [{ name: "cardId", type: "uint256" }] },
+  { type: "error", name: "NonceAlreadyUsed", inputs: [{ name: "member", type: "address" }, { name: "nonce", type: "uint256" }] },
+  { type: "error", name: "DeadlineExpired", inputs: [{ name: "deadline", type: "uint256" }, { name: "current", type: "uint256" }] },
+  { type: "error", name: "InvalidSignature", inputs: [] },
+  { type: "error", name: "LocationMismatch", inputs: [{ name: "expected", type: "bytes32" }, { name: "provided", type: "bytes32" }] },
+  { type: "error", name: "FundsLocked", inputs: [{ name: "locked", type: "uint256" }, { name: "unlockTimestamp", type: "uint64" }] },
+  { type: "error", name: "SoutienBelowMinimum", inputs: [{ name: "amount", type: "uint256" }, { name: "minimum", type: "uint256" }] },
+  { type: "error", name: "MemberTypeNotSponsorable", inputs: [{ name: "memberType", type: "uint8" }] },
+  { type: "error", name: "InvalidSoutienBeneficiary", inputs: [{ name: "beneficiary", type: "address" }] },
+  { type: "error", name: "InsufficientRewardReserve", inputs: [{ name: "available", type: "uint256" }, { name: "required", type: "uint256" }] },
+  { type: "error", name: "InsufficientTreasuryReserve", inputs: [{ name: "available", type: "uint256" }, { name: "required", type: "uint256" }] },
+  { type: "error", name: "StaleOraclePrice", inputs: [{ name: "updatedAt", type: "uint256" }, { name: "maxAge", type: "uint256" }] },
+  { type: "error", name: "PaymentRefAlreadyUsed", inputs: [{ name: "paymentRef", type: "bytes32" }] },
+  { type: "error", name: "InvalidPaymentSignature", inputs: [] },
+] as const;
+
+function decodeRevertHex(raw: Hex | undefined): string {
+  if (!raw || raw === "0x") return "ExecutionFailed(out of gas ou revert interne)";
+  try {
+    const decoded = decodeErrorResult({
+      abi: ALIZE_REVERT_ERRORS_ABI,
+      data: raw,
+    });
+    if (decoded.errorName === "ExecutionFailed") {
+      const inner = decoded.args?.[0] as Hex | undefined;
+      if (!inner || inner === "0x") {
+        return "ExecutionFailed(out of gas ou revert interne)";
+      }
+      return decodeRevertHex(inner);
+    }
+    return decoded.errorName;
+  } catch {
+    return raw.slice(0, 20);
+  }
+}
+
+function extractRevertReasonFromReceipt(receipt: {
+  reason?: string;
+  logs?: readonly { address?: string; data: Hex; topics: readonly Hex[] }[];
+}): string {
+  if (receipt.reason && receipt.reason.startsWith("0x")) {
+    return decodeRevertHex(receipt.reason as Hex);
+  }
+  for (const log of receipt.logs ?? []) {
+    try {
+      const decoded = decodeEventLog({
+        abi: entryPoint07Abi,
+        data: log.data,
+        topics: log.topics as [Hex, ...Hex[]],
+      });
+      if (decoded.eventName === "UserOperationRevertReason") {
+        return decodeRevertHex(decoded.args.revertReason);
+      }
+    } catch {
+      // Ignore unrelated logs
+    }
+  }
+  return "UserOperation reverted on-chain";
 }
 
 function packUint128Pair(high: bigint, low: bigint): Hex {
@@ -254,6 +320,11 @@ async function submitSponsoredCallData(params: {
     hash: submittedHash,
     timeout: 45_000,
   });
+
+  if (!receipt.success) {
+    const reason = extractRevertReasonFromReceipt(receipt);
+    throw new Error(`Opération ERC-4337 rejetée on-chain : ${reason}`);
+  }
 
   return {
     sender,

@@ -205,11 +205,21 @@ export async function POST(request: NextRequest) {
         transport: http(activeRpcUrl, { timeout: 20_000 }),
       });
 
+      const requiredGas =
+        BigInt(rawOp.verificationGasLimit) +
+        BigInt(rawOp.callGasLimit) +
+        BigInt(rawOp.preVerificationGas) +
+        BigInt(rawOp.paymasterVerificationGasLimit ?? "0x0") +
+        BigInt(rawOp.paymasterPostOpGasLimit ?? "0x0") +
+        350_000n;
+      const handleOpsGas = (requiredGas * 115n) / 100n;
+
       const txHash = await walletClient.writeContract({
         address: entryPointAddress,
         abi: entryPoint07Abi,
         functionName: "handleOps",
         args: [[packedOp], relayerAccount.address],
+        gas: handleOpsGas,
       });
 
       submittedOps.set(userOpHash.toLowerCase(), {
@@ -247,6 +257,7 @@ export async function POST(request: NextRequest) {
       let success = rawReceipt.status === "0x1";
       let actualGasCost: Hex = "0x0";
       let actualGasUsed: Hex = rawReceipt.gasUsed ?? "0x0";
+      let reason: Hex | undefined;
 
       for (const log of rawReceipt.logs ?? []) {
         if (log.address?.toLowerCase() !== entryPointAddress.toLowerCase()) {
@@ -259,13 +270,17 @@ export async function POST(request: NextRequest) {
             topics: log.topics as [Hex, ...Hex[]],
           });
           if (
+            decoded.eventName === "UserOperationRevertReason" &&
+            decoded.args.userOpHash.toLowerCase() === userOpHash.toLowerCase()
+          ) {
+            reason = decoded.args.revertReason;
+          } else if (
             decoded.eventName === "UserOperationEvent" &&
             decoded.args.userOpHash.toLowerCase() === userOpHash.toLowerCase()
           ) {
             success = Boolean(decoded.args.success);
             actualGasCost = toHex(decoded.args.actualGasCost);
             actualGasUsed = toHex(decoded.args.actualGasUsed);
-            break;
           }
         } catch {
           // Ignore non-matching logs
@@ -281,6 +296,7 @@ export async function POST(request: NextRequest) {
         actualGasCost,
         actualGasUsed,
         success,
+        ...(reason ? { reason } : {}),
         logs: rawReceipt.logs ?? [],
         receipt: rawReceipt,
       });

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { CircleArrowRight, Flag, Loader2, X } from "lucide-react";
+import { CircleArrowRight, Flag, Loader2, QrCode, X } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { useI18n } from "@/i18n/I18nProvider";
 import type { StoredMembership } from "@/lib/authAccount";
@@ -133,15 +133,9 @@ export function ActiveCampaignSection({
                     </span>
                     <span
                       aria-hidden="true"
-                      className="inline-flex rounded bg-white p-0.5 text-neutral-950 dark:bg-white dark:text-neutral-950"
+                      className="inline-flex items-center justify-center rounded-md bg-white p-1 text-neutral-950"
                     >
-                      <QRCodeSVG
-                        value={card.qrPayload}
-                        size={26}
-                        level="L"
-                        bgColor="#ffffff"
-                        fgColor="#0a0a0a"
-                      />
+                      <QrCode className="h-[22px] w-[22px]" strokeWidth={2} />
                     </span>
                   </div>
                 </div>

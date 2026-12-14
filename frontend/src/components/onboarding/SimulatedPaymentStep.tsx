@@ -285,6 +285,7 @@ export function SimulatedPaymentStep({
           const receipt = await publicClient.waitForTransactionReceipt({
             hash,
           });
+          let foundRegistered = false;
           for (const log of receipt.logs) {
             try {
               const decoded = decodeEventLog({
@@ -295,11 +296,17 @@ export function SimulatedPaymentStep({
               if (decoded.eventName === "MemberRegistered") {
                 walletAddress = decoded.args.wallet;
                 cardId = decoded.args.cardId.toString();
+                foundRegistered = true;
                 break;
               }
             } catch {
               // Ignore unrelated logs
             }
+          }
+          if (!foundRegistered) {
+            throw new Error(
+              "L'inscription on-chain n'a pas émis MemberRegistered. Vérifiez le bundler et réessayez.",
+            );
           }
         }
       }
