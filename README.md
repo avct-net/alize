@@ -15,7 +15,7 @@ mécènes privés et les collectivités publiques, qui ont la garantie absolue q
 chaque euro versé soutient une action culturelle vérifiée sur le terrain.
 
 # Lien pour télécharger l'application React Native sur expo.dev
-https://expo.dev/accounts/avct-net/projects/alize-chain/builds/3d598aac-b696-436a-aeef-58527776bf1e
+nouveau build:apk nécessaire
 
 # Lien du front web
 https://alize.netweork
