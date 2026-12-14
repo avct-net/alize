@@ -5,29 +5,29 @@ export const MODERATOR_ROLE_HASH: Hex = keccak256(toBytes("MODERATOR_ROLE"));
 
 export const CONTRACT_ADDRESSES = {
   Alize: (process.env.NEXT_PUBLIC_ALIZE_ADDRESS?.trim() ||
-    "0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0") as Address,
+    "0x4C9B1e8A2bC0A4d0C33a12882E333b7AB3fc4C4a") as Address,
   AlizeTreasury: (process.env.NEXT_PUBLIC_ALIZE_TREASURY_ADDRESS?.trim() ||
-    "0xCf7Ed3AccA5a467e9e704C703E8D87F634fB0Fc9") as Address,
+    "0x5DfC1C5b422054AaA9CDAA9FAC86e42c4dD41371") as Address,
   WalletFactory: (process.env.NEXT_PUBLIC_WALLET_FACTORY_ADDRESS?.trim() ||
-    "0xDc64a140Aa3E981100a9becA4E685f962f0cF6C9") as Address,
+    "0xD1BF1cF6C5174F2466Ea9C2A09C7A7B95dDa1BbD") as Address,
   ResilienceIndex: (process.env.NEXT_PUBLIC_RESILIENCE_INDEX_ADDRESS?.trim() ||
-    "0x5FC8d32690cc91D4c39d9d3abcBD16989F875707") as Address,
+    "0x4cD9733cf5E6cc91cCC3062790Fdd69D2e666045") as Address,
   MembershipCard: (process.env.NEXT_PUBLIC_MEMBERSHIP_CARD_ADDRESS?.trim() ||
-    "0x0165878A594ca255338adfa4d48449f69242Eb8F") as Address,
+    "0xa31c8A985c08790099943A9B26c258BC8489AD48") as Address,
   MembershipRegistry: (process.env.NEXT_PUBLIC_MEMBERSHIP_REGISTRY_ADDRESS?.trim() ||
-    "0xa513E6E4b8f2a923D98304ec87F64353C4D5C853") as Address,
+    "0x5C36855e89adAe6D582865a028bce7B67FE2BDF0") as Address,
   AlizeStaking: (process.env.NEXT_PUBLIC_ALIZE_STAKING_ADDRESS?.trim() ||
-    "0x2279B7A0a67DB372996a5FaB50D91eAA73d2eBe6") as Address,
+    "0xAf7bd07B97acA714315D4F7a37700709CA98728d") as Address,
   ImpactCertificate: (process.env.NEXT_PUBLIC_IMPACT_CERTIFICATE_ADDRESS?.trim() ||
-    "0x8A791620dd6260079BF849Dc5567aDC3F2FdC318") as Address,
+    "0x2B0914f791670a86743FBeE671B029838Eb6013a") as Address,
   ActionValidator: (process.env.NEXT_PUBLIC_ACTION_VALIDATOR_ADDRESS?.trim() ||
-    "0x610178dA211FEF7D417bC0e6FeD39F05609AD788") as Address,
+    "0x03cb51F655bF9BBc186dB27343Ee3A22835bf09E") as Address,
   SupportCoupon: (process.env.NEXT_PUBLIC_SUPPORT_COUPON_ADDRESS?.trim() ||
-    "0xB7f8BC63BbcaD18155201308C8f3540b07f84F5e") as Address,
+    "0xD4E326E9799CDbFc0E319168ec88f33F86008c25") as Address,
   CampaignManager: (process.env.NEXT_PUBLIC_CAMPAIGN_MANAGER_ADDRESS?.trim() ||
-    "0x0000000000000000000000000000000000000000") as Address,
+    "0x7Ac76E21476406DC5b5d9803cE4E69fa598DD6ec") as Address,
   PriceOracle: (process.env.NEXT_PUBLIC_PRICE_ORACLE_ADDRESS?.trim() ||
-    "0x5FbDB2315678afecb367f032d93F642f64180aa3") as Address,
+    "0xfE3bD928c4a787EF3EF36728F939881a873fBF98") as Address,
 } as const;
 
 const envEntryPoint = process.env.NEXT_PUBLIC_ENTRYPOINT_ADDRESS?.trim();

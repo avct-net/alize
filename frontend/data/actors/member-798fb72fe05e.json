@@ -1,7 +1,7 @@
 {
-  "id": "card-14",
-  "address": "0x2546BcD3c84621e976D8185a91A922aE77ECEc30",
-  "cardId": "14",
+  "id": "member-798fb72fe05e",
+  "address": "0x798Fb72Fe05EC2174ee5e961Ed99BBcaA3d4CB03",
+  "cardId": "7",
   "memberType": 3,
   "name": "Collectif Garonne Curatorial",
   "sigle": "CGC",
@@ -18,8 +18,8 @@
   "images": [
     "/venues/actor-garonne.jpg"
   ],
-  "description": "Plateforme de commissariat d'exposition et de recherche territoriale en Nouvelle-Aquitaine (adhésion > 30 jours).",
+  "description": "Plateforme de commissariat d'exposition et de recherche territoriale en Nouvelle-Aquitaine.",
   "isBoostable": false,
   "isActive": true,
-  "createdAt": "2026-10-25T11:15:00.000Z"
+  "createdAt": "2026-12-14T16:31:03.471Z"
 }

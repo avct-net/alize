@@ -1,7 +1,7 @@
 {
-  "id": "card-2",
-  "address": "0x90F79bf6EB2c4f870365E785982E1f101E93b906",
-  "cardId": "2",
+  "id": "member-7a5bfa9a303c",
+  "address": "0x7a5BFA9A303cB73aCeeE545e1E5a53f394458277",
+  "cardId": "1",
   "memberType": 7,
   "name": "Centre d'Art Contemporain de Nîmes",
   "sigle": "CACN",
@@ -22,6 +22,6 @@
   ],
   "description": "Lieu dédié à la création contemporaine, résidences d'artistes et expositions monographiques au cœur du Gard.",
   "isBoostable": true,
-  "createdAt": "2026-12-01T10:00:00.000Z",
-  "isActive": true
+  "isActive": true,
+  "createdAt": "2026-12-14T16:30:37.473Z"
 }

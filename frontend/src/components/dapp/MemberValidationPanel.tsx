@@ -127,16 +127,30 @@ export function MemberValidationPanel({
       let txHash: Hex | undefined;
 
       if (!simulateOnly && canWriteOnChain) {
-        await ensureActiveChainInWallet();
-        txHash = await writeContractAsync({
-          chainId: activeChainId,
-          address: CONTRACT_ADDRESSES.MembershipRegistry,
-          abi: MEMBERSHIP_REGISTRY_ABI,
-          functionName: "setMemberActiveState",
-          args: [getAddress(targetAddress), nextActive],
-        });
+        let isRegisteredOnChain = true;
         if (publicClient) {
-          await publicClient.waitForTransactionReceipt({ hash: txHash });
+          isRegisteredOnChain = await publicClient
+            .readContract({
+              address: CONTRACT_ADDRESSES.MembershipRegistry,
+              abi: MEMBERSHIP_REGISTRY_ABI,
+              functionName: "isRegistered",
+              args: [getAddress(targetAddress)],
+            })
+            .catch(() => true);
+        }
+
+        if (isRegisteredOnChain) {
+          await ensureActiveChainInWallet();
+          txHash = await writeContractAsync({
+            chainId: activeChainId,
+            address: CONTRACT_ADDRESSES.MembershipRegistry,
+            abi: MEMBERSHIP_REGISTRY_ABI,
+            functionName: "setMemberActiveState",
+            args: [getAddress(targetAddress), nextActive],
+          });
+          if (publicClient) {
+            await publicClient.waitForTransactionReceipt({ hash: txHash });
+          }
         }
       }
 
@@ -153,12 +167,15 @@ export function MemberValidationPanel({
 
       const payload = (await res.json().catch(() => ({}))) as {
         actor?: PublicActorRecord;
+        txHash?: Hex;
         error?: string;
       };
 
       if (!res.ok) {
         throw new Error(payload.error || t("dapp.home.admin.actionError"));
       }
+
+      const effectiveTxHash = txHash ?? payload.txHash;
 
       if (payload.actor) {
         setActors((prev) =>
@@ -173,9 +190,9 @@ export function MemberValidationPanel({
       onStatusChanged?.();
       setFeedback(
         nextActive
-          ? txHash
+          ? effectiveTxHash
             ? t("dapp.home.admin.memberActivatedOnChain", {
-                tx: `${txHash.slice(0, 10)}…`,
+                tx: `${effectiveTxHash.slice(0, 10)}…`,
               })
             : t("dapp.home.admin.memberActivatedPoc")
           : t("dapp.home.admin.memberDeactivatedMsg"),

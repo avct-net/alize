@@ -1,7 +1,7 @@
 {
-  "id": "card-3",
-  "address": "0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65",
-  "cardId": "3",
+  "id": "member-f77762f2a5ef",
+  "address": "0xF77762F2A5EF528bC497a14aC4591BDCD60f96be",
+  "cardId": "2",
   "memberType": 10,
   "name": "Atelier des Cévennes",
   "sigle": "ADC",
@@ -21,6 +21,6 @@
   ],
   "description": "Artist-run space indépendant dédié aux pratiques expérimentales, éditions et rencontres publiques.",
   "isBoostable": true,
-  "createdAt": "2026-12-01T10:05:00.000Z",
-  "isActive": true
+  "isActive": true,
+  "createdAt": "2026-12-14T16:30:43.665Z"
 }

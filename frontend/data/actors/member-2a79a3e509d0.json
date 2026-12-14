@@ -1,7 +1,7 @@
 {
-  "id": "card-12",
-  "address": "0xdF3e18d64BC6A983f673Ab319CCaE4f1a57C7097",
-  "cardId": "12",
+  "id": "member-2a79a3e509d0",
+  "address": "0x2A79a3e509D038E10F236F19DDe1357Dc079FF75",
+  "cardId": "5",
   "memberType": 1,
   "name": "Atelier Lumière Montmartre",
   "sigle": "ALM",
@@ -18,8 +18,8 @@
   "images": [
     "/venues/actor-montmartre.jpg"
   ],
-  "description": "Atelier de création plastique et gravure contemporaine à Montmartre (adhésion > 30 jours, probation expirée).",
+  "description": "Atelier de création plastique et gravure contemporaine à Montmartre.",
   "isBoostable": false,
   "isActive": true,
-  "createdAt": "2026-10-15T09:30:00.000Z"
+  "createdAt": "2026-12-14T16:30:55.548Z"
 }

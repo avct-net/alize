@@ -62,7 +62,9 @@ export async function resolveRealSmartAccountAddress(
 const ALIZE_REVERT_ERRORS_ABI = [
   { type: "error", name: "ExecutionFailed", inputs: [{ name: "reason", type: "bytes" }] },
   { type: "error", name: "MemberNotActive", inputs: [{ name: "member", type: "address" }] },
-  { type: "error", name: "MemberAlreadyRegistered", inputs: [{ name: "member", type: "address" }] },
+  { type: "error", name: "AlreadyRegistered", inputs: [{ name: "member", type: "address" }] },
+  { type: "error", name: "NotRegistered", inputs: [{ name: "member", type: "address" }] },
+  { type: "error", name: "MemberTypeNotBoostable", inputs: [{ name: "memberType", type: "uint8" }] },
   { type: "error", name: "InvalidCardId", inputs: [{ name: "cardId", type: "uint256" }] },
   { type: "error", name: "NonceAlreadyUsed", inputs: [{ name: "member", type: "address" }, { name: "nonce", type: "uint256" }] },
   { type: "error", name: "DeadlineExpired", inputs: [{ name: "deadline", type: "uint256" }, { name: "current", type: "uint256" }] },

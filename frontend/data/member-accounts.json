@@ -1,3 +1,286 @@
 {
-  "accounts": []
+  "accounts": [
+    {
+      "email": "cacn@alize.app",
+      "passwordSalt": "954e7d3a2da3bc45487bc07efb74a1f2",
+      "passwordHash": "f6259202411052a1d26bfad305c0e72a9798333688fabe673d3a0b2e27d25e2a1ca04eb1d7a9ad3f8f1b04abdc0358c584202290df300369d41b3e80e970075a",
+      "address": "0x7a5BFA9A303cB73aCeeE545e1E5a53f394458277",
+      "createdAt": "2026-12-14T16:30:37.473Z",
+      "updatedAt": "2026-12-14T16:30:37.473Z",
+      "membership": {
+        "memberAddress": "0x7a5BFA9A303cB73aCeeE545e1E5a53f394458277",
+        "walletAddress": "0x916665064e5748720e9b025B813BcCb1a9f4a16b",
+        "cardId": "1",
+        "memberType": 7,
+        "name": "Centre d'Art Contemporain de Nîmes",
+        "sigle": "CACN",
+        "avatarUrl": "/venues/cacn-1.jpg",
+        "location": {
+          "countryCode": "FR",
+          "countryLabel": "France",
+          "postalCode": "30000",
+          "communeName": "Nîmes",
+          "departmentCode": "30",
+          "departmentName": "Gard",
+          "regionCode": "76",
+          "regionName": "Occitanie",
+          "coordinates": [
+            4.3601,
+            43.8367
+          ]
+        },
+        "mode": "onchain",
+        "isActive": true,
+        "txHash": "0xc52511f1bf6680c19f7c3f0f72ec94cb933423056be3424ef5f9bc5f15213844",
+        "createdAt": "2026-12-14T16:30:37.473Z"
+      }
+    },
+    {
+      "email": "adc@alize.app",
+      "passwordSalt": "b1a0317bfee4985fa2b2beb78a42dfa6",
+      "passwordHash": "16a4b6396f038bc17e100ee7ece541efe2cefcd6c67c8d89b1687d8c13220be68b051a645740c9f48c40db7c7ddd0ee9caf7d0b99a1f9cd52c78a9a9985bce6e",
+      "address": "0xF77762F2A5EF528bC497a14aC4591BDCD60f96be",
+      "createdAt": "2026-12-14T16:30:43.665Z",
+      "updatedAt": "2026-12-14T16:30:43.665Z",
+      "membership": {
+        "memberAddress": "0xF77762F2A5EF528bC497a14aC4591BDCD60f96be",
+        "walletAddress": "0x6477459362B425c6F22745f208602c5b2184d27d",
+        "cardId": "2",
+        "memberType": 10,
+        "name": "Atelier des Cévennes",
+        "sigle": "ADC",
+        "avatarUrl": "/venues/adc-1.jpg",
+        "location": {
+          "countryCode": "FR",
+          "countryLabel": "France",
+          "postalCode": "30140",
+          "communeName": "Anduze",
+          "departmentCode": "30",
+          "departmentName": "Gard",
+          "regionCode": "76",
+          "regionName": "Occitanie",
+          "coordinates": [
+            3.9856,
+            44.0544
+          ]
+        },
+        "mode": "onchain",
+        "isActive": true,
+        "txHash": "0xc2514669d710a75efee10b6fba36a6edf754210c4b7c91af996ee20ece969d0a",
+        "createdAt": "2026-12-14T16:30:43.665Z"
+      }
+    },
+    {
+      "email": "raco@alize.app",
+      "passwordSalt": "55911f1c57aa23f569f97550d89b9424",
+      "passwordHash": "31bc45733c7f25300f00f78b3df0dcbfde84546d70abf7cb5040544d250492b02a340e43c2bd5bd409d649e1a014fa85aa8f5bc4cb7c8d97e060ccce3a6c710f",
+      "address": "0x9eAaeFfc1E1bc83438f7Cb7c3dC4491Eae4aBa9f",
+      "createdAt": "2026-12-14T16:30:47.610Z",
+      "updatedAt": "2026-12-14T16:30:47.610Z",
+      "membership": {
+        "memberAddress": "0x9eAaeFfc1E1bc83438f7Cb7c3dC4491Eae4aBa9f",
+        "walletAddress": "0x02F8F5dec4E6835D9Ae585122c91F68E0745E407",
+        "cardId": "3",
+        "memberType": 11,
+        "name": "Réseau Art Contemporain Occitanie",
+        "sigle": "RACO",
+        "avatarUrl": "/venues/raco-1.jpg",
+        "location": {
+          "countryCode": "FR",
+          "countryLabel": "France",
+          "postalCode": "30700",
+          "communeName": "Uzès",
+          "departmentCode": "30",
+          "departmentName": "Gard",
+          "regionCode": "76",
+          "regionName": "Occitanie",
+          "coordinates": [
+            4.4197,
+            44.0125
+          ]
+        },
+        "mode": "onchain",
+        "isActive": true,
+        "txHash": "0xe932cd0195c7c564d3808b9668b5e944f9b5c7c8d097cf219b8e3b56a3a25547",
+        "createdAt": "2026-12-14T16:30:47.610Z"
+      }
+    },
+    {
+      "email": "vidourle@alize.app",
+      "passwordSalt": "1f2ebb81a0ddc1db44fb798f01e9c54e",
+      "passwordHash": "a53d6fbd28d51182ee40efce86419b172fbe2c1d3898bfa62f431c5a8b925c9e82587c57aaff0c8c2b282bab4e93bc6179a8a6b06b1de4c0017185aa05524907",
+      "address": "0x8747A91A84AF7977C690B6E81F3520B44f0B8240",
+      "createdAt": "2026-12-14T16:30:51.575Z",
+      "updatedAt": "2026-12-14T16:30:51.575Z",
+      "membership": {
+        "memberAddress": "0x8747A91A84AF7977C690B6E81F3520B44f0B8240",
+        "walletAddress": "0x310FAE38CF8BE1Fb06505A32Cbb412ccb134457a",
+        "cardId": "4",
+        "memberType": 1,
+        "name": "Collectif Vidourle",
+        "sigle": "CV",
+        "avatarUrl": "/venues/actor-vidourle.jpg",
+        "location": {
+          "countryCode": "FR",
+          "countryLabel": "France",
+          "postalCode": "30610",
+          "communeName": "Sauve",
+          "departmentCode": "30",
+          "departmentName": "Gard",
+          "regionCode": "76",
+          "regionName": "Occitanie",
+          "coordinates": [
+            3.9486,
+            43.9422
+          ]
+        },
+        "mode": "onchain",
+        "isActive": true,
+        "txHash": "0xc408fbb4f2471de7054ad70e663cb4af207c0cd4322968a5cf2aedbdbff0c892",
+        "createdAt": "2026-12-14T16:30:51.575Z"
+      }
+    },
+    {
+      "email": "montmartre@alize.app",
+      "passwordSalt": "b1258904ef9bf10c65f39274936b097e",
+      "passwordHash": "7438052d302048308983743c5f810a64115a7f11a6b3ee7b0ba34da291bfb154937851b5c09abf16300a176810e130a465382dceb08f162f8ca7f21440479af4",
+      "address": "0x2A79a3e509D038E10F236F19DDe1357Dc079FF75",
+      "createdAt": "2026-12-14T16:30:55.548Z",
+      "updatedAt": "2026-12-14T16:30:55.548Z",
+      "membership": {
+        "memberAddress": "0x2A79a3e509D038E10F236F19DDe1357Dc079FF75",
+        "walletAddress": "0x239F40EF4DA3ffF407018E9Ff6b05EaD54bC1265",
+        "cardId": "5",
+        "memberType": 1,
+        "name": "Atelier Lumière Montmartre",
+        "sigle": "ALM",
+        "avatarUrl": "/venues/actor-montmartre.jpg",
+        "location": {
+          "countryCode": "FR",
+          "countryLabel": "France",
+          "postalCode": "75018",
+          "communeName": "Paris",
+          "departmentCode": "75",
+          "departmentName": "Paris",
+          "regionCode": "11",
+          "regionName": "Île-de-France",
+          "coordinates": [
+            2.3431,
+            48.8867
+          ]
+        },
+        "mode": "onchain",
+        "isActive": true,
+        "txHash": "0x68f60018584aa27e4b930396479e3f1fe9c9d9e3e96940dd7da7049b08f951d8",
+        "createdAt": "2026-12-14T16:30:55.548Z"
+      }
+    },
+    {
+      "email": "fabrique@alize.app",
+      "passwordSalt": "8f4718f857aff506c6535aef1d448cea",
+      "passwordHash": "6d17f55590e8802040c88cb3ab3a449aa55468dfd548142808819c79cf14228844ae003efe484805aa33b436ee92628ad59ef3ec03bf6b47522dba811f57914a",
+      "address": "0xdD286491E6643DDEfE81AE7c3BB71682c85B819F",
+      "createdAt": "2026-12-14T16:30:59.495Z",
+      "updatedAt": "2026-12-14T16:30:59.495Z",
+      "membership": {
+        "memberAddress": "0xdD286491E6643DDEfE81AE7c3BB71682c85B819F",
+        "walletAddress": "0xADEAf9813D019C5a1b30866592d22C272b270A5b",
+        "cardId": "6",
+        "memberType": 7,
+        "name": "La Fabrique Contemporaine",
+        "sigle": "LFC",
+        "avatarUrl": "/venues/actor-fabrique.jpg",
+        "location": {
+          "countryCode": "FR",
+          "countryLabel": "France",
+          "postalCode": "69001",
+          "communeName": "Lyon",
+          "departmentCode": "69",
+          "departmentName": "Rhône",
+          "regionCode": "84",
+          "regionName": "Auvergne-Rhône-Alpes",
+          "coordinates": [
+            4.832,
+            45.7676
+          ]
+        },
+        "mode": "onchain",
+        "isActive": true,
+        "txHash": "0x2d3461bb5b242cae7194e047dacf2b695a3af7c8a9ad22d5bf4a7fa1991e07f7",
+        "createdAt": "2026-12-14T16:30:59.495Z"
+      }
+    },
+    {
+      "email": "garonne@alize.app",
+      "passwordSalt": "5c7091508e88c9773263c89cedcc1970",
+      "passwordHash": "2aa4c409956e8bfc24d2870be82a7b46ebb71450f700e20c1883c0a5efe69b6f83c40ef02bed78b34bcf2fbc0d83839f6d1319bf53084ac94665ee024bad0559",
+      "address": "0x798Fb72Fe05EC2174ee5e961Ed99BBcaA3d4CB03",
+      "createdAt": "2026-12-14T16:31:03.471Z",
+      "updatedAt": "2026-12-14T16:31:03.471Z",
+      "membership": {
+        "memberAddress": "0x798Fb72Fe05EC2174ee5e961Ed99BBcaA3d4CB03",
+        "walletAddress": "0x6222D7522B702E299B29bb3F6a6DcdD5cbC9eCC2",
+        "cardId": "7",
+        "memberType": 3,
+        "name": "Collectif Garonne Curatorial",
+        "sigle": "CGC",
+        "avatarUrl": "/venues/actor-garonne.jpg",
+        "location": {
+          "countryCode": "FR",
+          "countryLabel": "France",
+          "postalCode": "33000",
+          "communeName": "Bordeaux",
+          "departmentCode": "33",
+          "departmentName": "Gironde",
+          "regionCode": "75",
+          "regionName": "Nouvelle-Aquitaine",
+          "coordinates": [
+            -0.5792,
+            44.8378
+          ]
+        },
+        "mode": "onchain",
+        "isActive": true,
+        "txHash": "0xdec873581db77f434f497f7dfc38ceff7cd25cceb2443c834e744b61adcbaddb",
+        "createdAt": "2026-12-14T16:31:03.471Z"
+      }
+    },
+    {
+      "email": "camille@alize.app",
+      "passwordSalt": "4189a03f61013d93d8babbbc3f71d756",
+      "passwordHash": "b3ef65ee98d76c46b2c6bdf9b3cff5b60d78897c44904cbf4918f40c02e4355db772c450cb82a2f2deaf430489ca2d174028ab3eb6304e6c591c1a2e60dbf512",
+      "address": "0xa2739DAD886e5390Eb99a12ca74A2D057e79878B",
+      "createdAt": "2026-12-14T16:31:15.573Z",
+      "updatedAt": "2026-12-14T16:31:15.573Z",
+      "membership": {
+        "memberAddress": "0xa2739DAD886e5390Eb99a12ca74A2D057e79878B",
+        "walletAddress": "0xC5a749DaAd7854635e4e5bB333012b3b80da67Dd",
+        "cardId": "8",
+        "memberType": 6,
+        "name": "Camille Delacroix",
+        "sigle": "CD",
+        "avatarUrl": "/venues/actor-camille.jpg",
+        "location": {
+          "countryCode": "FR",
+          "countryLabel": "France",
+          "postalCode": "31000",
+          "communeName": "Toulouse",
+          "departmentCode": "31",
+          "departmentName": "Haute-Garonne",
+          "regionCode": "76",
+          "regionName": "Occitanie",
+          "coordinates": [
+            1.4442,
+            43.6047
+          ]
+        },
+        "mode": "onchain",
+        "isActive": true,
+        "txHash": "0x93636dce1bbbd92099c4b3260b1e35af65bc179ae3155b67029cee1d6d85338b",
+        "boostBeneficiaryName": "CACN",
+        "donationShareBps": 5000,
+        "createdAt": "2026-12-14T16:31:15.573Z"
+      }
+    }
+  ]
 }

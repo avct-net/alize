@@ -1,18 +1,69 @@
 import { NextRequest, NextResponse } from "next/server";
+import {
+  createPublicClient,
+  getAddress,
+  http,
+  zeroAddress,
+  type Address,
+} from "viem";
 import { listPublicActors } from "@/lib/actors";
+import {
+  deriveAASessionOwner,
+  resolveRealSmartAccountAddress,
+} from "@/lib/aaClient";
 import {
   verifyAdminEmailPassword,
   verifyDemoMemberEmailPassword,
 } from "@/lib/adminAuth";
 import {
+  AA_CONFIG,
+  CONTRACT_ADDRESSES,
+  MEMBERSHIP_CARD_ABI,
+  MEMBERSHIP_REGISTRY_ABI,
+  WALLET_FACTORY_ABI,
+} from "@/lib/contracts";
+import {
   createMemberAccount,
   findMemberAccountByEmail,
   verifyMemberAccountCredentials,
 } from "@/lib/memberAccounts";
+import { activeChain, activeRpcUrl } from "@/lib/wagmi";
 
 export const dynamic = "force-dynamic";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+async function resolveOnChainSmartAccountForEmail(
+  email: string,
+): Promise<{ smartAccountAddress: Address | null; isRegistered: boolean }> {
+  if (!activeRpcUrl || !AA_CONFIG.factoryAddress) {
+    return { smartAccountAddress: null, isRegistered: false };
+  }
+  try {
+    const publicClient = createPublicClient({
+      chain: activeChain,
+      transport: http(activeRpcUrl, { timeout: 6_000 }),
+    });
+    // Ensure owner derivation matches client exactly (`email:<email>`)
+    const aaIdentifier = `email:${email.trim().toLowerCase()}`;
+    deriveAASessionOwner(aaIdentifier);
+    const { smartAccountAddress } = await resolveRealSmartAccountAddress(
+      publicClient,
+      aaIdentifier,
+    );
+    const isRegistered = await publicClient
+      .readContract({
+        address: CONTRACT_ADDRESSES.MembershipRegistry,
+        abi: MEMBERSHIP_REGISTRY_ABI,
+        functionName: "isRegistered",
+        args: [smartAccountAddress],
+      })
+      .catch(() => false);
+    return { smartAccountAddress, isRegistered: Boolean(isRegistered) };
+  } catch {
+    return { smartAccountAddress: null, isRegistered: false };
+  }
+}
 
 export async function POST(request: NextRequest) {
   try {
@@ -114,7 +165,7 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      // Sync latest isActive status from public actors JSON if available
+      // Sync latest on-chain state (isActive, walletAddress, cardId) + public actors JSON
       let membership = check.account.membership ?? null;
       if (membership) {
         const actors = await listPublicActors().catch(() => []);
@@ -129,6 +180,68 @@ export async function POST(request: NextRequest) {
             isActive: actorMatch.isActive,
           };
         }
+        if (activeRpcUrl) {
+          try {
+            const publicClient = createPublicClient({
+              chain: activeChain,
+              transport: http(activeRpcUrl, { timeout: 6_000 }),
+            });
+            const [onChainRegistered, onChainActive, onChainWallet, onChainCard] =
+              await Promise.all([
+                publicClient
+                  .readContract({
+                    address: CONTRACT_ADDRESSES.MembershipRegistry,
+                    abi: MEMBERSHIP_REGISTRY_ABI,
+                    functionName: "isRegistered",
+                    args: [membership.memberAddress],
+                  })
+                  .catch(() => false),
+                publicClient
+                  .readContract({
+                    address: CONTRACT_ADDRESSES.MembershipRegistry,
+                    abi: MEMBERSHIP_REGISTRY_ABI,
+                    functionName: "isActive",
+                    args: [membership.memberAddress],
+                  })
+                  .catch(() => undefined),
+                publicClient
+                  .readContract({
+                    address: CONTRACT_ADDRESSES.WalletFactory,
+                    abi: WALLET_FACTORY_ABI,
+                    functionName: "walletOf",
+                    args: [membership.memberAddress],
+                  })
+                  .catch(() => zeroAddress),
+                publicClient
+                  .readContract({
+                    address: CONTRACT_ADDRESSES.MembershipCard,
+                    abi: MEMBERSHIP_CARD_ABI,
+                    functionName: "cardOf",
+                    args: [membership.memberAddress],
+                  })
+                  .catch(() => 0n),
+              ]);
+            if (onChainRegistered) {
+              membership = {
+                ...membership,
+                mode: "onchain",
+                isActive:
+                  typeof onChainActive === "boolean"
+                    ? onChainActive
+                    : membership.isActive,
+                walletAddress:
+                  onChainWallet &&
+                  onChainWallet.toLowerCase() !== zeroAddress.toLowerCase()
+                    ? getAddress(onChainWallet)
+                    : membership.walletAddress,
+                cardId:
+                  onChainCard > 0n ? onChainCard.toString() : membership.cardId,
+              };
+            }
+          } catch {
+            // Keep JSON state gracefully if RPC unreachable
+          }
+        }
       }
 
       return NextResponse.json({
@@ -140,7 +253,7 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    // mode === "signup"
+    // mode === "signup" — Chain-First uniqueness check (off-chain JSON + on-chain MembershipRegistry)
     const existing = await findMemberAccountByEmail(email);
     if (existing) {
       return NextResponse.json(
@@ -154,7 +267,24 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { account } = await createMemberAccount({ email, password });
+    const onChainCheck = await resolveOnChainSmartAccountForEmail(email);
+    if (onChainCheck.isRegistered) {
+      return NextResponse.json(
+        {
+          valid: false,
+          errorCode: "EMAIL_ALREADY_EXISTS",
+          error:
+            "Cette adresse email est déjà enregistrée on-chain sur Alize Chain. Utilisez « Se connecter » ou une autre adresse email.",
+        },
+        { status: 409 },
+      );
+    }
+
+    const { account } = await createMemberAccount({
+      email,
+      password,
+      address: onChainCheck.smartAccountAddress ?? undefined,
+    });
     return NextResponse.json(
       {
         valid: true,

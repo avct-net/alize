@@ -18,4 +18,4 @@ chaque euro versé soutient une action culturelle vérifiée sur le terrain.
 nouveau build:apk nécessaire
 
 # Lien du front web
-https://alize.netweork
+https://alize.netweork déploiement en cours..

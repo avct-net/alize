@@ -46,7 +46,7 @@ const SEED_NEWS: NewsItem[] = [
     summary:
       "Exposition collective réunissant six artistes plasticiens autour des matières géologiques méditerranéennes. QR IRC disponible sur place.",
     imageUrl: "/venues/cacn-1.jpg",
-    authorAddress: "0x90F79bf6EB2c4f870365E785982E1f101E93b906",
+    authorAddress: "0x7a5BFA9A303cB73aCeeE545e1E5a53f394458277",
     authorName: "Centre d'Art Contemporain de Nîmes",
     authorSigle: "CACN",
     authorMemberType: MemberTypeId.EXHIBITION_VENUE,
@@ -67,7 +67,7 @@ const SEED_NEWS: NewsItem[] = [
     summary:
       "Restitution publique de la résidence de recherche et micro-édition avec rencontres d'artistes et atelier d'impression ouvert au public.",
     imageUrl: "/venues/adc-2.jpg",
-    authorAddress: "0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65",
+    authorAddress: "0xF77762F2A5EF528bC497a14aC4591BDCD60f96be",
     authorName: "Atelier des Cévennes",
     authorSigle: "ADC",
     authorMemberType: MemberTypeId.ARTIST_RUN_SPACE,
@@ -87,7 +87,7 @@ const SEED_NEWS: NewsItem[] = [
     summary:
       "Première synthèse trimestrielle des actions culturelles validées et des parrainages déployés dans le Gard et les départements voisins.",
     imageUrl: "/venues/raco-2.jpg",
-    authorAddress: "0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc",
+    authorAddress: "0x9eAaeFfc1E1bc83438f7Cb7c3dC4491Eae4aBa9f",
     authorName: "Réseau Art Contemporain Occitanie",
     authorSigle: "RACO",
     authorMemberType: MemberTypeId.CONTEMPORARY_ART_NETWORK,

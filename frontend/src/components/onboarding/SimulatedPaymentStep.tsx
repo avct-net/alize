@@ -542,33 +542,23 @@ export function SimulatedPaymentStep({
 
       <div className="shrink-0 space-y-2 border-t border-neutral-100 bg-white px-5 pt-3 pb-6 dark:border-neutral-800 dark:bg-neutral-950">
         {canExecuteOnChain ? (
-          <>
-            <button
-              type="button"
-              disabled={submitting}
-              onClick={() => runRegistration(false)}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-black py-3.5 text-[14px] font-medium text-white transition hover:bg-neutral-800 disabled:opacity-50 dark:bg-white dark:text-black"
-            >
-              {submitting ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <CheckCircle2 className="h-4 w-4" />
-              )}
-              <span>
-                {canExecuteViaERC4337
-                  ? t("payment.ctaAA", { fee: registrationFeeEur })
-                  : t("payment.ctaOnChain", { fee: registrationFeeEur })}
-              </span>
-            </button>
-            <button
-              type="button"
-              disabled={submitting}
-              onClick={() => runRegistration(true)}
-              className="w-full rounded-xl border border-neutral-200 bg-white py-2.5 text-[13px] font-medium text-neutral-700 transition hover:bg-neutral-50 disabled:opacity-50 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300"
-            >
-              {t("payment.ctaDemo", { fee: registrationFeeEur })}
-            </button>
-          </>
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={() => runRegistration(false)}
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-black py-3.5 text-[14px] font-medium text-white transition hover:bg-neutral-800 disabled:opacity-50 dark:bg-white dark:text-black"
+          >
+            {submitting ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <CheckCircle2 className="h-4 w-4" />
+            )}
+            <span>
+              {canExecuteViaERC4337
+                ? t("payment.ctaAA", { fee: registrationFeeEur })
+                : t("payment.ctaOnChain", { fee: registrationFeeEur })}
+            </span>
+          </button>
         ) : (
           <button
             type="button"

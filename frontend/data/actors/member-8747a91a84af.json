@@ -1,7 +1,7 @@
 {
-  "id": "card-1",
-  "address": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
-  "cardId": "1",
+  "id": "member-8747a91a84af",
+  "address": "0x8747A91A84AF7977C690B6E81F3520B44f0B8240",
+  "cardId": "4",
   "memberType": 1,
   "name": "Collectif Vidourle",
   "sigle": "CV",
@@ -20,6 +20,6 @@
   ],
   "description": "Collectif d'artistes plasticiens implanté à Sauve.",
   "isBoostable": false,
-  "createdAt": "2026-12-01T10:15:00.000Z",
-  "isActive": true
+  "isActive": true,
+  "createdAt": "2026-12-14T16:30:51.575Z"
 }

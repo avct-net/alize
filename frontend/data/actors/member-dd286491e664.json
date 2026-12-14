@@ -1,7 +1,7 @@
 {
-  "id": "card-13",
-  "address": "0xcd3B766CCDd6AE721141F452C550Ca635964ce71",
-  "cardId": "13",
+  "id": "member-dd286491e664",
+  "address": "0xdD286491E6643DDEfE81AE7c3BB71682c85B819F",
+  "cardId": "6",
   "memberType": 7,
   "name": "La Fabrique Contemporaine",
   "sigle": "LFC",
@@ -18,8 +18,8 @@
   "images": [
     "/venues/actor-fabrique.jpg"
   ],
-  "description": "Lieu d'exposition et de médiation dédié aux scènes émergentes en Auvergne-Rhône-Alpes (adhésion > 30 jours).",
+  "description": "Lieu d'exposition et de médiation dédié aux scènes émergentes en Auvergne-Rhône-Alpes.",
   "isBoostable": true,
   "isActive": true,
-  "createdAt": "2026-10-20T14:00:00.000Z"
+  "createdAt": "2026-12-14T16:30:59.495Z"
 }

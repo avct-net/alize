@@ -197,9 +197,13 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const id = body.cardId
-      ? `card-${body.cardId}`
-      : `member-${body.address.toLowerCase()}`;
+    const existingActors = await listPublicActors();
+    const existingSameAddr = existingActors.find(
+      (a) => a.address.toLowerCase() === body.address!.toLowerCase(),
+    );
+    const id = existingSameAddr
+      ? existingSameAddr.id
+      : `member-${body.address.toLowerCase().slice(2, 14)}`;
 
     const record: PublicActorRecord = {
       id,

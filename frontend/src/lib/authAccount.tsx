@@ -259,9 +259,146 @@ export function AuthAccountProvider({ children }: { children: ReactNode }) {
     await ensureActiveChainInWallet();
   }, []);
 
+  const restoreOrProvisionWalletMembership = useCallback(
+    async (connectedAddr: Address) => {
+      const existing = loadMembershipForAddress(connectedAddr);
+      if (existing) return;
+
+      // 1. If the connected wallet holds DEFAULT_ADMIN_ROLE or MODERATOR_ROLE (e.g. Core multisig/admin),
+      //    auto-provision the admin session so it enters the DApp directly without onboarding.
+      try {
+        const rolesRes = await fetch(
+          `/api/auth/roles?address=${encodeURIComponent(connectedAddr)}`,
+          { cache: "no-store" },
+        );
+        if (rolesRes.ok) {
+          const rolesData = (await rolesRes.json()) as {
+            canManageActions?: boolean;
+          };
+          if (rolesData.canManageActions) {
+            const adminMembership: StoredMembership = {
+              memberAddress: connectedAddr,
+              walletAddress: connectedAddr,
+              cardId: "0",
+              memberType: MemberTypeId.INSTITUTIONAL_OPERATOR,
+              name: "Admin Fondation Alize",
+              sigle: "ADM",
+              location: {
+                countryCode: "FR",
+                countryLabel: "France",
+                departmentCode: "30",
+                departmentName: "Gard",
+                regionCode: "76",
+                regionName: "Occitanie",
+                postalCode: "30000",
+                communeName: "Nîmes",
+                coordinates: [4.3601, 43.8367],
+              },
+              mode: "onchain",
+              isActive: true,
+              createdAt: new Date().toISOString(),
+            };
+            const all = readStoredMemberships();
+            all[connectedAddr.toLowerCase()] = adminMembership;
+            writeStoredMemberships(all);
+            return;
+          }
+        }
+      } catch {
+        // Continue to actor lookup
+      }
+
+      // 2. If this wallet already has a registered actor profile on the server, restore it.
+      try {
+        const actorsRes = await fetch("/api/actors?includeInactive=true", {
+          cache: "no-store",
+        });
+        if (actorsRes.ok) {
+          const actorsData = (await actorsRes.json()) as {
+            actors?: Array<{
+              address: Address;
+              cardId?: string;
+              memberType: MemberTypeId;
+              name: string;
+              sigle?: string;
+              images?: string[];
+              countryCode?: string;
+              departmentCode?: string;
+              departmentName?: string;
+              regionName?: string;
+              postalCode?: string;
+              communeName?: string;
+              coordinates?: [number, number] | null;
+              isActive?: boolean;
+              createdAt?: string;
+            }>;
+            otherActors?: Array<{
+              address: Address;
+              cardId?: string;
+              memberType: MemberTypeId;
+              name: string;
+              sigle?: string;
+              images?: string[];
+              countryCode?: string;
+              departmentCode?: string;
+              departmentName?: string;
+              regionName?: string;
+              postalCode?: string;
+              communeName?: string;
+              coordinates?: [number, number] | null;
+              isActive?: boolean;
+              createdAt?: string;
+            }>;
+          };
+          const pool = [
+            ...(actorsData.actors ?? []),
+            ...(actorsData.otherActors ?? []),
+          ];
+          const match = pool.find(
+            (a) => a.address.toLowerCase() === connectedAddr.toLowerCase(),
+          );
+          if (match) {
+            const restored: StoredMembership = {
+              memberAddress: connectedAddr,
+              walletAddress: connectedAddr,
+              cardId: match.cardId || "0",
+              memberType: match.memberType,
+              name: match.name,
+              sigle: match.sigle || "",
+              avatarUrl: match.images?.[0],
+              location: {
+                countryCode: match.countryCode || "FR",
+                countryLabel:
+                  (match.countryCode || "FR") === "FR"
+                    ? "France"
+                    : match.countryCode || "FR",
+                departmentCode: match.departmentCode || "75",
+                departmentName: match.departmentName || "",
+                regionName: match.regionName || "",
+                postalCode: match.postalCode || "",
+                communeName: match.communeName || "",
+                coordinates: match.coordinates ?? null,
+              },
+              mode: "onchain",
+              isActive: match.isActive,
+              createdAt: match.createdAt || new Date().toISOString(),
+            };
+            const all = readStoredMemberships();
+            all[connectedAddr.toLowerCase()] = restored;
+            writeStoredMemberships(all);
+          }
+        }
+      } catch {
+        // Proceed to onboarding if lookup fails
+      }
+    },
+    [loadMembershipForAddress],
+  );
+
   const signInWithClassicWallet = useCallback(async (): Promise<AuthResult> => {
     if (isWagmiConnected && wagmiAddress) {
       await ensureActiveChainInWallet();
+      await restoreOrProvisionWalletMembership(wagmiAddress);
       const next: AuthSession = {
         authMethod: "metamask",
         accountKind: "classic_eoa",
@@ -281,13 +418,21 @@ export function AuthAccountProvider({ children }: { children: ReactNode }) {
     });
     await ensureActiveChainInWallet();
     const connectedAddr = res.accounts[0];
+    await restoreOrProvisionWalletMembership(connectedAddr);
     const next: AuthSession = {
       authMethod: "metamask",
       accountKind: "classic_eoa",
       address: connectedAddr,
     };
     return persistSession(next);
-  }, [connectors, connectAsync, isWagmiConnected, wagmiAddress, persistSession]);
+  }, [
+    connectors,
+    connectAsync,
+    isWagmiConnected,
+    wagmiAddress,
+    persistSession,
+    restoreOrProvisionWalletMembership,
+  ]);
 
   const saveMembership = useCallback(
     (record: StoredMembership) => {

@@ -5,20 +5,20 @@
   "adminMultisig": "0x2b3e3Ab0F03Db281CF3f155bea3E2154755bE10F",
   "paymasterSigner": "0x2b3e3Ab0F03Db281CF3f155bea3E2154755bE10F",
   "whitelistedTargets": [
-    "MembershipRegistry:0x06940338B6778779a46d1Df79fAd9Fdf38737863",
-    "ActionValidator:0x0C4D292Bd5ce6A6778C4E1D5A0361CD8ef1BD119",
-    "AlizeStaking:0xa2Ec39983C4f8264776D400ba621801C231E21eC",
-    "Alize:0xb835f8ea31ed95ffeD275B498F0d9398ca709A12",
-    "AlizeTreasury:0x7b46b1F22B0578D7027300770F07D02122FFaf71",
-    "CampaignManager:0xEc435aEE397648241D6D4Ff4b50C24246f8b4CF5",
-    "SupportCoupon:0x8C7Bedb81BC339413A109aB0350ae1a19E2d37fD",
-    "WalletFactory(dynamic AlizeWallet):0x559edC73984a9b813aC5B05667bE4228ad7Ab783"
+    "MembershipRegistry:0x5C36855e89adAe6D582865a028bce7B67FE2BDF0",
+    "ActionValidator:0x03cb51F655bF9BBc186dB27343Ee3A22835bf09E",
+    "AlizeStaking:0xAf7bd07B97acA714315D4F7a37700709CA98728d",
+    "Alize:0x4C9B1e8A2bC0A4d0C33a12882E333b7AB3fc4C4a",
+    "AlizeTreasury:0x5DfC1C5b422054AaA9CDAA9FAC86e42c4dD41371",
+    "CampaignManager:0x7Ac76E21476406DC5b5d9803cE4E69fa598DD6ec",
+    "SupportCoupon:0xD4E326E9799CDbFc0E319168ec88f33F86008c25",
+    "WalletFactory(dynamic AlizeWallet):0xD1BF1cF6C5174F2466Ea9C2A09C7A7B95dDa1BbD"
   ],
-  "paymasterDepositWei": "100000000000000000",
+  "paymasterDepositWei": "5000000000000000000",
   "contracts": {
     "EntryPointV07": "0xe2D96837cf02A538296406Fe18b8c15119C4Ae27",
-    "AlizeSmartAccountImpl": "0xFb528d6b8c57F528a9c1700d91C679e9c9E3e594",
-    "AlizeSmartAccountFactory": "0xEB7dd56EAc4138a6BE7A4fA11a9Dcf8B1276AEeF",
-    "AlizeVerifyingPaymaster": "0xbf3D674627E52BbCd8d8637050E2de10732D3D24"
+    "AlizeSmartAccountImpl": "0x1817F05015b2ABd83D03b123b2b2e6ebbE351B6D",
+    "AlizeSmartAccountFactory": "0x6651fFbC1893D70B33a0125e4ECf6AFa3318D555",
+    "AlizeVerifyingPaymaster": "0xb06B77222Ca5ae0D0806416E6BdEcB6013551D11"
   }
 }

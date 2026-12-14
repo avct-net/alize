@@ -1,7 +1,7 @@
 {
-  "id": "card-4",
-  "address": "0x9965507D1a55bcC2695C58ba16FB37d819B0A4dc",
-  "cardId": "4",
+  "id": "member-9eaaeffc1e1b",
+  "address": "0x9eAaeFfc1E1bc83438f7Cb7c3dC4491Eae4aBa9f",
+  "cardId": "3",
   "memberType": 11,
   "name": "Réseau Art Contemporain Occitanie",
   "sigle": "RACO",
@@ -21,6 +21,6 @@
   ],
   "description": "Réseau fédérant les centres d'art, espaces indépendants et collectifs du territoire.",
   "isBoostable": true,
-  "createdAt": "2026-12-01T10:10:00.000Z",
-  "isActive": true
+  "isActive": true,
+  "createdAt": "2026-12-14T16:30:47.610Z"
 }

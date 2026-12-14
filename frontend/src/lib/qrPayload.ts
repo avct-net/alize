@@ -189,7 +189,7 @@ export const DEMO_EXHIBITION_QR: CulturalActionQrPayload = {
   actionKind: "EXHIBITION_VISIT",
   title: "Exposition — Lumières du Vidourle",
   venueName: "Centre d'Art Contemporain de Nîmes (CACN)",
-  venue: "0x90F79bf6EB2c4f870365E785982E1f101E93b906",
+  venue: "0x7a5BFA9A303cB73aCeeE545e1E5a53f394458277",
   location: {
     countryCode: "FR",
     regionCode: "76",
