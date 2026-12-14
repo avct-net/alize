@@ -14,8 +14,11 @@ réel. Plus le public visite, lit et participe, plus il génère de données d'i
 mécènes privés et les collectivités publiques, qui ont la garantie absolue que
 chaque euro versé soutient une action culturelle vérifiée sur le terrain.
 
-# Lien pour télécharger l'application React Native sur expo.dev
-nouveau build:apk nécessaire
+# Lien pour télécharger l'application React Native sur expo.dev. 
+Cliquez sur le lien sur un téléphone Android (où scannez le QR code) pour installer la Dapp:
+https://expo.dev/accounts/avct-net/projects/alize-chain/builds/4a461eb6-f651-460a-98e6-eec6d659a963
+
+![QR code](./qrcode-expo-dev.png)
 
 # Lien du front web
-https://alize.netweork déploiement en cours..
+https://alize.network
