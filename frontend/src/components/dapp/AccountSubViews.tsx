@@ -24,22 +24,14 @@ import {
   ALIZE_WALLET_ABI,
   CONTRACT_ADDRESSES,
 } from "@/lib/contracts";
-import type { CulturalActionKind } from "@/lib/qrPayload";
 import type { MemberSponsorshipsResponse } from "@/lib/sponsorshipTypes";
+import {
+  ACTION_REWARD_ALZE,
+  computeVaultBalanceSummary,
+  MEMBERSHIP_BOOST_ALZE,
+  MEMBERSHIP_RETURN_ALZE,
+} from "@/lib/vaultBalances";
 import { activeChainId } from "@/lib/wagmi";
-
-const PROBATION_DAYS = 30;
-const PROBATION_MS = PROBATION_DAYS * 24 * 60 * 60 * 1000;
-const MEMBERSHIP_RETURN_ALZE = 9.6; // 30% of 8 EUR at 0.25 EUR/ALZE (32 ALZE)
-const MEMBERSHIP_BOOST_ALZE = 11.2; // 35% of 8 EUR at 0.25 EUR/ALZE (32 ALZE)
-const ACTION_REWARD_ALZE = 2;
-
-const REWARDED_ACTION_KINDS = new Set<CulturalActionKind>([
-  "EXHIBITION_VISIT",
-  "PRESS_ARTICLE",
-  "CONFERENCE",
-  "OTHER",
-]);
 import { getMemberTypeMeta } from "@/lib/memberTypes";
 import type { RecordedActivityItem } from "./QrScannerPanel";
 
@@ -54,6 +46,7 @@ interface AccountSubViewProps {
   membership: StoredMembership;
   icePercent: string;
   scannedActivities: RecordedActivityItem[];
+  isMemberActive?: boolean;
   onBack: () => void;
 }
 
@@ -87,6 +80,7 @@ export function AccountSubView({
   membership,
   icePercent,
   scannedActivities,
+  isMemberActive,
   onBack,
 }: AccountSubViewProps) {
   const { locale, t } = useI18n();
@@ -114,14 +108,14 @@ export function AccountSubView({
     query: { enabled: canReadWallet },
   });
 
-  // ActionValidator.validateAction sends +2 ALZE activity rewards directly to memberAddress
+  // Always read live liquid ALZE on memberAddress (ActionValidator rewards land here directly)
   const { data: memberTokenBalanceRaw } = useReadContract({
     chainId: activeChainId,
     address: CONTRACT_ADDRESSES.Alize,
     abi: ALIZE_TOKEN_ABI,
     functionName: "balanceOf",
     args: [membership.memberAddress],
-    query: { enabled: canReadWallet },
+    query: { enabled: section === "vault" },
   });
 
   const [sponsorshipData, setSponsorshipData] =
@@ -130,16 +124,23 @@ export function AccountSubView({
   const [inviteCopied, setInviteCopied] = useState(false);
 
   useEffect(() => {
-    if (section !== "sponsorship") return;
+    if (section !== "sponsorship" && section !== "vault") return;
     let cancelled = false;
     setLoadingSponsorships(true);
     const params = new URLSearchParams({
       member: membership.memberAddress,
     });
+    if (
+      membership.walletAddress &&
+      membership.walletAddress.toLowerCase() !==
+        membership.memberAddress.toLowerCase()
+    ) {
+      params.set("wallet", membership.walletAddress);
+    }
     if (membership.boostBeneficiaryName) {
       params.set("boostBeneficiary", membership.boostBeneficiaryName);
     }
-    fetch(`/api/sponsorships?${params.toString()}`)
+    fetch(`/api/sponsorships?${params.toString()}`, { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((data: MemberSponsorshipsResponse | null) => {
         if (!cancelled && data) setSponsorshipData(data);
@@ -151,50 +152,48 @@ export function AccountSubView({
     return () => {
       cancelled = true;
     };
-  }, [section, membership.memberAddress, membership.boostBeneficiaryName]);
+  }, [
+    section,
+    membership.memberAddress,
+    membership.walletAddress,
+    membership.boostBeneficiaryName,
+    scannedActivities.length,
+  ]);
 
-  // Only QR-validated cultural actions pay +2 ALZE (NEWS_SHARE & NEWS_PUBLISH credit IRC/ICE only)
-  const rewardedActivities = scannedActivities.filter((act) =>
-    REWARDED_ACTION_KINDS.has(act.actionKind),
-  );
-  const activityRewardAlze = rewardedActivities.length * ACTION_REWARD_ALZE;
-
-  const createdMs = new Date(membership.createdAt).getTime();
-  const probationEndsMs = Number.isFinite(createdMs)
-    ? createdMs + PROBATION_MS
-    : Date.now() + PROBATION_MS;
-  const isInProbationPoc = Date.now() < probationEndsMs;
-  const probationDaysLeft = isInProbationPoc
-    ? Math.max(
-        1,
-        Math.ceil((probationEndsMs - Date.now()) / (24 * 60 * 60 * 1000)),
-      )
-    : 0;
-
-  // Option B (faithful to MembershipRegistry + ActionValidator):
-  // - On-chain: unlocked = AlizeWallet.unlockedBalance + Alize.balanceOf(memberAddress), locked = AlizeWallet.lockedBalance
-  // - PoC: 9.60 ALZE membership return (30% of 8 EUR) is probation-locked for 30 days; +2 ALZE per QR participation is immediately available
-  const availableNum =
-    unlockedRaw !== undefined
-      ? Number(formatUnits(unlockedRaw, 18)) +
-        (memberTokenBalanceRaw !== undefined
+  const { summary: vaultSummary, rewardedActivities } =
+    computeVaultBalanceSummary({
+      membershipCreatedAt: membership.createdAt,
+      sponsorshipData,
+      scannedActivities,
+      directAccountAlze:
+        memberTokenBalanceRaw !== undefined
           ? Number(formatUnits(memberTokenBalanceRaw, 18))
-          : 0)
-      : isInProbationPoc
-        ? activityRewardAlze
-        : MEMBERSHIP_RETURN_ALZE + activityRewardAlze;
+          : undefined,
+      directVaultUnlockedAlze:
+        unlockedRaw !== undefined
+          ? Number(formatUnits(unlockedRaw, 18))
+          : undefined,
+      directVaultLockedAlze:
+        lockedRaw !== undefined
+          ? Number(formatUnits(lockedRaw, 18))
+          : undefined,
+    });
 
-  const lockedNum =
-    lockedRaw !== undefined
-      ? Number(formatUnits(lockedRaw, 18))
-      : isInProbationPoc
-        ? MEMBERSHIP_RETURN_ALZE
-        : 0;
+  const {
+    hasOnChainData: hasDirectOnChainRead,
+    accountAlze: accountAlzeNum,
+    vaultUnlockedAlze: vaultUnlockedNum,
+    availableAlze: availableNum,
+    lockedAlze: lockedNum,
+    totalAlze: totalNum,
+    probationDaysLeft,
+  } = vaultSummary;
 
   const availableAlze = availableNum.toFixed(2);
   const lockedAlze = lockedNum.toFixed(2);
-  const totalAlze = (availableNum + lockedNum).toFixed(2);
+  const totalAlze = totalNum.toFixed(2);
   const isMembershipReturnLocked = lockedNum > 0;
+  const bonusAlze = sponsorshipData?.rules.parrainageBonusAlze ?? 5;
 
   if (section === "activity") {
     return (
@@ -264,13 +263,16 @@ export function AccountSubView({
         ? window.location.origin
         : "https://alize.network";
     const inviteUrl = `${origin}/?sponsor=${membership.memberAddress}`;
-    const bonusAlze = sponsorshipData?.rules.parrainageBonusAlze ?? 5;
     const usedQuota = sponsorshipData?.quota.usedInCurrentWindow ?? 0;
     const capQuota = sponsorshipData?.rules.sponsorshipCap ?? 10;
     const delegations = sponsorshipData?.delegations ?? [];
     const invitedFriends = sponsorshipData?.invitedFriends ?? [];
+    const canInviteFriend = sponsorshipData?.onChain
+      ? sponsorshipData.isMemberActive
+      : (isMemberActive ?? membership.isActive !== false);
 
     const handleCopyInvite = async () => {
+      if (!canInviteFriend) return;
       try {
         await navigator.clipboard.writeText(inviteUrl);
         setInviteCopied(true);
@@ -281,6 +283,7 @@ export function AccountSubView({
     };
 
     const handleShareInvite = async () => {
+      if (!canInviteFriend) return;
       const text = `Rejoins Alize Chain avec mon lien de parrainage (+${bonusAlze} ALZE chacun) : ${inviteUrl}`;
       if (typeof navigator !== "undefined" && "share" in navigator) {
         try {
@@ -305,33 +308,70 @@ export function AccountSubView({
         />
         <div className="space-y-4 px-5 py-5 lg:mx-auto lg:w-full lg:max-w-3xl lg:px-8 lg:py-8">
           {/* 1.1 Invite Friend Card (above consolidated sponsorships list) */}
-          <div className="rounded-2xl border border-[#00A4EB]/30 bg-sky-50/70 p-4 dark:border-[#14C0EB]/30 dark:bg-sky-950/30">
+          <div
+            className={
+              canInviteFriend
+                ? "rounded-2xl border border-[#00A4EB]/30 bg-sky-50/70 p-4 dark:border-[#14C0EB]/30 dark:bg-sky-950/30"
+                : "rounded-2xl border border-neutral-200 bg-neutral-100/80 p-4 opacity-65 dark:border-neutral-800 dark:bg-neutral-900/60"
+            }
+          >
             <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0082BA] dark:text-[#14C0EB]">
+              <span
+                className={`inline-flex items-center gap-1.5 text-xs font-bold ${
+                  canInviteFriend
+                    ? "text-[#0082BA] dark:text-[#14C0EB]"
+                    : "text-neutral-500 dark:text-neutral-400"
+                }`}
+              >
                 <UserPlus className="h-4 w-4" />
                 Inviter un ami sur Alize
               </span>
-              <span className="rounded-full bg-white/80 px-2.5 py-0.5 text-[11px] font-semibold text-neutral-700 dark:bg-neutral-900 dark:text-neutral-200">
-                +{bonusAlze} ALZE • {usedQuota}/{capQuota} ce mois
+              <span
+                className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                  canInviteFriend
+                    ? "bg-white/80 text-neutral-700 dark:bg-neutral-900 dark:text-neutral-200"
+                    : "bg-neutral-200 text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400"
+                }`}
+              >
+                {canInviteFriend
+                  ? `+${bonusAlze} ALZE • ${usedQuota}/${capQuota} ce mois`
+                  : "Compte inactif"}
               </span>
             </div>
             <p className="mt-2 text-xs leading-relaxed text-neutral-700 dark:text-neutral-300">
-              Partagez votre lien personnel : votre ami et vous recevez chacun{" "}
-              <strong>+{bonusAlze} ALZE</strong> lors de son adhésion.
+              {canInviteFriend ? (
+                <>
+                  Partagez votre lien personnel : votre ami et vous recevez
+                  chacun <strong>+{bonusAlze} ALZE</strong> lors de son
+                  adhésion.
+                </>
+              ) : (
+                "Votre compte doit être actif on-chain (validation Fondation) pour partager votre lien de parrainage."
+              )}
             </p>
             <div className="mt-3 flex items-center gap-2">
               <button
                 type="button"
+                disabled={!canInviteFriend}
                 onClick={() => void handleShareInvite()}
-                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-neutral-950 px-3 py-2 text-xs font-semibold text-white hover:bg-neutral-800 dark:bg-white dark:text-neutral-950"
+                className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition ${
+                  canInviteFriend
+                    ? "bg-neutral-950 text-white hover:bg-neutral-800 dark:bg-white dark:text-neutral-950"
+                    : "cursor-not-allowed bg-neutral-300 text-neutral-500 dark:bg-neutral-800 dark:text-neutral-500"
+                }`}
               >
                 <Share2 className="h-3.5 w-3.5" />
                 Partager le lien
               </button>
               <button
                 type="button"
+                disabled={!canInviteFriend}
                 onClick={() => void handleCopyInvite()}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-neutral-300 bg-white px-3 py-2 text-xs font-semibold text-neutral-900 hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100"
+                className={`inline-flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                  canInviteFriend
+                    ? "border-neutral-300 bg-white text-neutral-900 hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100"
+                    : "cursor-not-allowed border-neutral-200 bg-neutral-100 text-neutral-400 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-500"
+                }`}
               >
                 {inviteCopied ? (
                   <Check className="h-3.5 w-3.5 text-emerald-600" />
@@ -535,6 +575,30 @@ export function AccountSubView({
   }
 
   // Vault ("Coffre Alize")
+  const invitedFriendTxs = (sponsorshipData?.invitedFriends ?? []).map((f) => ({
+    id: `tx-ref-sponsor-${f.memberAddress}`,
+    direction: "in" as const,
+    label: `Prime parrainage • ${f.name}`,
+    amount: `+${bonusAlze.toFixed(2)} ALZE`,
+    badge: "Disponible",
+    date: new Date(f.registeredAtTs * 1000).toISOString(),
+  }));
+
+  const mySponsorBonusTx = sponsorshipData?.mySponsor
+    ? [
+        {
+          id: `tx-ref-received-${sponsorshipData.mySponsor}`,
+          direction: "in" as const,
+          label: sponsorshipData.mySponsorName
+            ? `Prime parrainage reçue • ${sponsorshipData.mySponsorName}`
+            : "Prime de parrainage reçue",
+          amount: `+${bonusAlze.toFixed(2)} ALZE`,
+          badge: "Disponible",
+          date: membership.createdAt,
+        },
+      ]
+    : [];
+
   const transactions = [
     ...rewardedActivities.map((act) => ({
       id: act.id,
@@ -544,6 +608,8 @@ export function AccountSubView({
       badge: undefined as string | undefined,
       date: act.timestamp,
     })),
+    ...invitedFriendTxs,
+    ...mySponsorBonusTx,
     ...(membership.boostBeneficiaryName
       ? [
           {
@@ -576,21 +642,34 @@ export function AccountSubView({
       />
       <div className="space-y-4 px-5 py-5">
         <div className="rounded-2xl bg-neutral-950 p-5 text-white dark:border dark:border-neutral-800 dark:bg-neutral-900">
-          <div className="flex items-center gap-2 text-xs text-neutral-400">
-            <Vault className="h-4 w-4 text-[#14C0EB]" />
-            <span>{t("dapp.account.sections.vaultAvailable")}</span>
+          <div className="flex items-center justify-between gap-2 text-xs text-neutral-400">
+            <span className="flex items-center gap-2">
+              <Vault className="h-4 w-4 text-[#14C0EB]" />
+              <span>{t("dapp.account.sections.vaultAvailable")}</span>
+            </span>
+            {loadingSponsorships && (
+              <span className="text-[11px] text-neutral-400">
+                Synchronisation…
+              </span>
+            )}
           </div>
           <div className="mt-2 flex items-baseline gap-2">
             <span className="text-3xl font-bold">{availableAlze}</span>
             <span className="text-sm font-medium text-neutral-400">ALZE</span>
           </div>
+          {hasDirectOnChainRead && (
+            <div className="mt-1.5 text-[11px] text-neutral-400">
+              Compte actif : {accountAlzeNum.toFixed(2)} ALZE • Coffre
+              déverrouillé : {vaultUnlockedNum.toFixed(2)} ALZE
+            </div>
+          )}
           {lockedNum > 0 && (
             <div className="mt-3 space-y-2">
               <div className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-[11px] text-neutral-200">
                 <Lock className="h-3 w-3" />
                 <span>
                   {t("dapp.account.sections.vaultLocked")} : {lockedAlze} ALZE
-                  {unlockedRaw === undefined && probationDaysLeft > 0
+                  {probationDaysLeft > 0
                     ? ` (${t("dapp.account.sections.vaultProbationDays", { days: probationDaysLeft })})`
                     : ""}
                 </span>

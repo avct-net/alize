@@ -13,6 +13,7 @@ const { ethers, networkHelpers } = await network.create();
 const deployFixture = makeDeployFixture(ethers);
 
 describe("ActionValidator", function () {
+  describe("ECDSA & ERC-1271 validation", function () {
   it("validates ECDSA QR AccessRequest, pays rewards from reserve, and moves member into counted IRC counters", async function () {
     const ctx = await networkHelpers.loadFixture(deployFixture);
     const { alice, bob, alize, treasury, actionValidator, resilienceIndex } = ctx;
@@ -124,7 +125,9 @@ describe("ActionValidator", function () {
     const sig = await signAccessRequest(ethers, await actionValidator.getAddress(), alice, req);
     await expect(actionValidator.connect(bob).validateAction(req, sig)).to.emit(actionValidator, "ActionValidated");
   });
+  });
 
+  describe("Security & revert guards", function () {
   it("reverts on expired deadline, replayed nonce, invalid signature, suspended member, and insufficient reserve", async function () {
     const ctx = await networkHelpers.loadFixture(deployFixture);
     const { adminMultisig, alice, bob, carol, membershipRegistry, actionValidator } = ctx;
@@ -193,5 +196,77 @@ describe("ActionValidator", function () {
       actionValidator,
       "InsufficientRewardReserve",
     );
+  });
+
+  it("covers constructor guards, zero-venue reward routing, unsupported geo paths, hosting/realization guards, fundRewardReserve, and config views", async function () {
+    const ctx = await networkHelpers.loadFixture(deployFixture);
+    const { adminMultisig, alice, bob, alize, membershipCard, membershipRegistry, resilienceIndex, treasury, actionValidator } = ctx;
+
+    const ValidatorFactory = await ethers.getContractFactory("ActionValidator");
+    const aAddr = await alize.getAddress();
+    const mcAddr = await membershipCard.getAddress();
+    const mrAddr = await membershipRegistry.getAddress();
+    const riAddr = await resilienceIndex.getAddress();
+    const trAddr = await treasury.getAddress();
+    await expect(ValidatorFactory.deploy(ethers.ZeroAddress, mcAddr, mrAddr, riAddr, trAddr, adminMultisig.address)).to.be.revertedWithCustomError(ValidatorFactory, "ZeroAddressNotAllowed");
+    await expect(ValidatorFactory.deploy(aAddr, ethers.ZeroAddress, mrAddr, riAddr, trAddr, adminMultisig.address)).to.be.revertedWithCustomError(ValidatorFactory, "ZeroAddressNotAllowed");
+    await expect(ValidatorFactory.deploy(aAddr, mcAddr, ethers.ZeroAddress, riAddr, trAddr, adminMultisig.address)).to.be.revertedWithCustomError(ValidatorFactory, "ZeroAddressNotAllowed");
+    await expect(ValidatorFactory.deploy(aAddr, mcAddr, mrAddr, ethers.ZeroAddress, trAddr, adminMultisig.address)).to.be.revertedWithCustomError(ValidatorFactory, "ZeroAddressNotAllowed");
+    await expect(ValidatorFactory.deploy(aAddr, mcAddr, mrAddr, riAddr, ethers.ZeroAddress, adminMultisig.address)).to.be.revertedWithCustomError(ValidatorFactory, "ZeroAddressNotAllowed");
+    await expect(ValidatorFactory.deploy(aAddr, mcAddr, mrAddr, riAddr, trAddr, ethers.ZeroAddress)).to.be.revertedWithCustomError(ValidatorFactory, "ZeroAddressNotAllowed");
+
+    const { cardId } = await registerTestMember(ethers, ctx, alice, { memberType: MemberType.MEMBER });
+    const latest = await ethers.provider.getBlock("latest");
+    const deadline = BigInt(latest!.timestamp) + 3600n;
+    const validLoc = makeGeoLocation("FR", "75");
+    const badCountryLoc = { countryCode: "0x5a5a", regionCode: "0x000000", subdivisionCode: "0x000000" };
+    const badSubLoc = { countryCode: "0x4652", regionCode: "0x313100", subdivisionCode: "0x393939" };
+
+    // validateAction: zero member, invalid cardId, unsupported country, unsupported subdivision
+    await expect(
+      actionValidator.validateAction({ member: ethers.ZeroAddress, cardId, serviceId: 1n, venue: ethers.ZeroAddress, location: validLoc, nonce: nextNonce(), deadline }, "0x"),
+    ).to.be.revertedWithCustomError(actionValidator, "ZeroAddressNotAllowed");
+    await expect(
+      actionValidator.validateAction({ member: alice.address, cardId: 999n, serviceId: 1n, venue: ethers.ZeroAddress, location: validLoc, nonce: nextNonce(), deadline }, "0x"),
+    ).to.be.revertedWithCustomError(actionValidator, "InvalidCardId");
+    await expect(
+      actionValidator.validateAction({ member: alice.address, cardId, serviceId: 1n, venue: ethers.ZeroAddress, location: badCountryLoc, nonce: nextNonce(), deadline }, "0x"),
+    ).to.be.revertedWithCustomError(actionValidator, "UnsupportedCountry");
+    await expect(
+      actionValidator.validateAction({ member: alice.address, cardId, serviceId: 1n, venue: ethers.ZeroAddress, location: badSubLoc, nonce: nextNonce(), deadline }, "0x"),
+    ).to.be.revertedWithCustomError(actionValidator, "UnsupportedSubdivision");
+
+    // venue == address(0) routes venueReward to treasury
+    const treasuryBefore = await alize.balanceOf(trAddr);
+    const noVenueReq = { member: alice.address, cardId, serviceId: 1n, venue: ethers.ZeroAddress, location: validLoc, nonce: nextNonce(), deadline };
+    const noVenueSig = await signAccessRequest(ethers, await actionValidator.getAddress(), alice, noVenueReq);
+    await expect(actionValidator.validateAction(noVenueReq, noVenueSig)).to.emit(actionValidator, "ActionValidated");
+    // venueReward (2 ALZE) + foundationReward (1 ALZE) = 3 ALZE to treasury
+    expect(await alize.balanceOf(trAddr)).to.equal(treasuryBefore + 3n * 10n ** 18n);
+
+    // recordRealization & recordCampaignHosting guards
+    const rId = ethers.keccak256(ethers.toUtf8Bytes("guard-real"));
+    const aId = ethers.keccak256(ethers.toUtf8Bytes("guard-host"));
+    await expect(actionValidator.connect(adminMultisig).recordRealization(ethers.ZeroAddress, rId, validLoc)).to.be.revertedWithCustomError(actionValidator, "ZeroAddressNotAllowed");
+    await expect(actionValidator.connect(adminMultisig).recordRealization(bob.address, rId, validLoc)).to.be.revertedWithCustomError(actionValidator, "MemberNotActive");
+    await expect(actionValidator.connect(adminMultisig).recordRealization(alice.address, rId, badCountryLoc)).to.be.revertedWithCustomError(actionValidator, "UnsupportedCountry");
+    await expect(actionValidator.connect(adminMultisig).recordRealization(alice.address, rId, badSubLoc)).to.be.revertedWithCustomError(actionValidator, "UnsupportedSubdivision");
+
+    await expect(actionValidator.connect(adminMultisig).recordCampaignHosting(ethers.ZeroAddress, 1n, aId, validLoc)).to.be.revertedWithCustomError(actionValidator, "ZeroAddressNotAllowed");
+    await expect(actionValidator.connect(adminMultisig).recordCampaignHosting(bob.address, 1n, aId, validLoc)).to.be.revertedWithCustomError(actionValidator, "MemberNotActive");
+    await expect(actionValidator.connect(adminMultisig).recordCampaignHosting(alice.address, 1n, aId, badCountryLoc)).to.be.revertedWithCustomError(actionValidator, "UnsupportedCountry");
+    await expect(actionValidator.connect(adminMultisig).recordCampaignHosting(alice.address, 1n, aId, badSubLoc)).to.be.revertedWithCustomError(actionValidator, "UnsupportedSubdivision");
+
+    // fundRewardReserve zero & valid + config views
+    await expect(actionValidator.connect(alice).fundRewardReserve(0n)).to.be.revertedWithCustomError(actionValidator, "ZeroAmountNotAllowed");
+    await treasury.connect(adminMultisig).fundRewardReserve(alice.address, 10n * 10n ** 18n);
+    await alize.connect(alice).approve(await actionValidator.getAddress(), 10n * 10n ** 18n);
+    await expect(actionValidator.connect(alice).fundRewardReserve(10n * 10n ** 18n)).to.emit(actionValidator, "ServiceReserveFunded");
+
+    const rule = await actionValidator.getServiceLocationRule(1n);
+    expect(rule.configured).to.equal(true);
+    const rewardCfg = await actionValidator.getServiceRewardConfig(1n);
+    expect(rewardCfg.memberReward).to.equal(2n * 10n ** 18n);
+  });
   });
 });

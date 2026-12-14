@@ -6,6 +6,7 @@ const { ethers, networkHelpers } = await network.create();
 const deployFixture = makeDeployFixture(ethers);
 
 describe("Treasury", function () {
+  describe("Budget configuration & role guards", function () {
   it("validates constructor zero addresses, setBudget permissions, and budget disbursement roles/guards", async function () {
     const { adminMultisig, alice, bob, alize, treasury, roles } = await networkHelpers.loadFixture(deployFixture);
 
@@ -51,7 +52,9 @@ describe("Treasury", function () {
     await treasury.connect(alice).fundRegistration(bob.address, 200n);
     expect(await treasury.remainingBudget(key)).to.equal(300n);
   });
+  });
 
+  describe("Funder contributions", function () {
   it("records direct contribute, moderator contributeFor, and rejects zero inputs", async function () {
     const { adminMultisig, funder, alice, alize, treasury } = await networkHelpers.loadFixture(deployFixture);
 
@@ -82,7 +85,9 @@ describe("Treasury", function () {
       treasury.connect(alice).contributeFor(funder.address, 10n),
     ).to.be.revertedWithCustomError(treasury, "AccessControlUnauthorizedAccount");
   });
+  });
 
+  describe("Reserve funding, parrainage primes & exhaustion guards", function () {
   it("funds reserves, exercises payParrainagePrime edge cases, and reverts cleanly on exhausted budgets or insufficient treasury balance without minting", async function () {
     const { adminMultisig, alice, bob, alize, treasury, alizeStaking, actionValidator, roles } =
       await networkHelpers.loadFixture(deployFixture);
@@ -155,5 +160,6 @@ describe("Treasury", function () {
     ).to.be.revertedWithCustomError(treasury, "BudgetPeriodExpired");
 
     expect(await alize.totalSupply()).to.equal(TOTAL_SUPPLY);
+  });
   });
 });

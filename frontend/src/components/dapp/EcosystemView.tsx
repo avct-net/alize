@@ -728,7 +728,7 @@ export function EcosystemView({
                   >
                     <div className="flex items-start gap-3">
                       <img
-                        src={actor.images[0] || "/venues/cacn-1.svg"}
+                        src={actor.images[0] || "/venues/cacn-1.jpg"}
                         alt={actor.name}
                         className="h-14 w-14 shrink-0 rounded-xl bg-neutral-100 object-cover dark:bg-neutral-800"
                       />
@@ -1314,6 +1314,7 @@ export function EcosystemView({
           membership={membership}
           actorsInDept={actors}
           otherActors={otherActors}
+          scannedActivities={scannedActivities}
           onGoNews={() => onSelectSection("news")}
           onGoQr={() => onOpenQrScanner?.()}
         />

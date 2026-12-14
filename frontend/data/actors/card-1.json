@@ -16,9 +16,10 @@
     43.9422
   ],
   "images": [
-    "/venues/cacn-2.svg"
+    "/venues/actor-vidourle.jpg"
   ],
   "description": "Collectif d'artistes plasticiens implanté à Sauve.",
   "isBoostable": false,
-  "createdAt": "2026-12-01T10:15:00.000Z"
+  "createdAt": "2026-12-01T10:15:00.000Z",
+  "isActive": true
 }

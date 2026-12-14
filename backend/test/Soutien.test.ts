@@ -6,6 +6,7 @@ const { ethers, networkHelpers } = await network.create();
 const deployFixture = makeDeployFixture(ethers);
 
 describe("Soutien", function () {
+  describe("Delegated support lifecycle & rewards", function () {
   it("handles soutenir with 0%, 50%, 100% donationShareBps, validates bounds/types, and increments soutienCountOf once per patron", async function () {
     const ctx = await networkHelpers.loadFixture(deployFixture);
     const { adminMultisig, alice, bob, carol, dave, alize, treasury, alizeStaking } = ctx;
@@ -127,7 +128,9 @@ describe("Soutien", function () {
     await alizeStaking.connect(alice).reclaimSoutien(bob.address, 50n * 10n ** 18n);
     expect(await alizeStaking.soutienCountOf(bob.address)).to.equal(0n);
   });
+  });
 
+  describe("Eligibility & perimeter rules", function () {
   it("enforces admin configurability of sponsorableTypes and strict collectivelyBoost perimeter", async function () {
     const ctx = await networkHelpers.loadFixture(deployFixture);
     const { adminMultisig, alice, bob, carol, foundationSigner, membershipRegistry, alizeStaking } = ctx;
@@ -194,7 +197,9 @@ describe("Soutien", function () {
       alizeStaking.connect(alice).collectivelyBoost(alice.address, bob.address, 10n * 10n ** 18n, 5000),
     ).to.be.revertedWithCustomError(alizeStaking, "UnauthorizedCaller");
   });
+  });
 
+  describe("Convex generosity bonus & Phase 2 DAO voting eligibility", function () {
   it("computes convex generosity bonus on net donations, neutralizes mutual loops, enforces single-beneficiary cap and global cap", async function () {
     const ctx = await networkHelpers.loadFixture(deployFixture);
     const { adminMultisig, alice, bob, carol, dave, alize, treasury, alizeStaking, resilienceIndex } = ctx;
@@ -262,5 +267,6 @@ describe("Soutien", function () {
     // After 18 months compensationPeriod expires -> alice loses temporary compensation
     await networkHelpers.time.increase(540 * 24 * 3600 + 1);
     expect(await alizeStaking.isEligibleForVote(alice.address)).to.equal(false);
+  });
   });
 });

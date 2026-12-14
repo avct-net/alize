@@ -145,7 +145,7 @@ export function buildCampaignHighlightCards(
         data.eurRaised > 0
           ? `${Math.round(data.eurRaised)} €`
           : `${series1?.minEur ?? 5} €+`,
-      imageUrl: "/venues/raco-1.svg",
+      imageUrl: "/venues/cacn-2.jpg",
       qrPayload: couponQr,
     },
     {
@@ -165,7 +165,7 @@ export function buildCampaignHighlightCards(
         "Join or host a Web3 & cultural governance introductory workshop. Scan this QR code to validate attendance on-chain via ActionValidator (#10).",
       metricDisplay:
         data.ircScore > 0 ? data.ircScore.toFixed(1) : "+2 ALZE",
-      imageUrl: "/venues/adc-1.svg",
+      imageUrl: "/venues/adc-1.jpg",
       qrPayload: makeActionQr({
         serviceId: 10,
         actionKind: "WORKSHOP",
@@ -190,7 +190,7 @@ export function buildCampaignHighlightCards(
         "Public conference focused on community growth and reaching Phase 2 DAO staking thresholds for venues, artist-run spaces, networks and institutions (#11).",
       metricDisplay:
         data.ircScore > 0 ? data.ircScore.toFixed(1) : "+2 ALZE",
-      imageUrl: "/venues/cacn-1.svg",
+      imageUrl: "/venues/raco-1.jpg",
       qrPayload: makeActionQr({
         serviceId: 11,
         actionKind: "CONFERENCE",
@@ -215,7 +215,7 @@ export function buildCampaignHighlightCards(
         "Educational game session designed to introduce non-Web3 audiences to cultural resilience and Alize Chain's cooperative mechanisms (#12).",
       metricDisplay:
         data.iceScore > 0 ? data.iceScore.toFixed(1) : "+2 ALZE",
-      imageUrl: "/venues/cacn-2.svg",
+      imageUrl: "/venues/actor-garonne.jpg",
       qrPayload: makeActionQr({
         serviceId: 12,
         actionKind: "CAMPAIGN_GAME",

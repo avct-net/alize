@@ -14,11 +14,12 @@ import {
 
 describe("CampaignManager & Campaign IRC/ICE Integration", function () {
   async function loadCtx() {
-    const { ethers, networkHelpers } = await network.connect();
+    const { ethers, networkHelpers } = await network.create();
     const ctx = await networkHelpers.loadFixture(makeDeployFixture(ethers));
     return { ethers, networkHelpers, ctx };
   }
 
+  describe("Genesis Campaign #1 & DAO governance guard", function () {
   it("injects Genesis Campaign #1 (ACTIVE, endAt=0) at deployment and strictly forbids createCampaign without DAO_ROLE", async function () {
     const { ethers, ctx } = await loadCtx();
 
@@ -73,7 +74,9 @@ describe("CampaignManager & Campaign IRC/ICE Integration", function () {
     expect(c2.status).to.equal(CampaignStatus.FUNDING);
     expect(c2.cadence).to.equal(CampaignCadence.ANNUAL);
   });
+  });
 
+  describe("Campaign objectives (ICE & DAO threshold)", function () {
   it("Objective 2.1 & Education: credits ICE pillar 1 on converted referral and workshop/conference/Web3 game hosting", async function () {
     const { ethers, ctx } = await loadCtx();
 
@@ -218,7 +221,9 @@ describe("CampaignManager & Campaign IRC/ICE Integration", function () {
     const deltaAboveThreshold = carolIceAfterSecondSupport - carolIceBeforeSecondSupport;
     expect(deltaAboveThreshold).to.be.lt(deltaUnderThreshold);
   });
+  });
 
+  describe("Budget isolation, reporting & closure", function () {
   it("enforces strict per-campaign EUR/ALZE isolation, seals dedicated IRC/ICE campaign report on closure, and settles remainder", async function () {
     const { ethers, ctx } = await loadCtx();
     await registerTestMember(ethers, ctx, ctx.alice, {
@@ -332,5 +337,124 @@ describe("CampaignManager & Campaign IRC/ICE Integration", function () {
     });
     await ctx.campaignManager.connect(ctx.other).handleCampaignRemainder(1n, 2n, false);
     expect((await ctx.campaignManager.getCampaign(2n)).alzeUsageBudget).to.equal(800n * 10n ** 18n);
+  });
+
+  it("covers constructor/timelock guards, activate/close lifecycle, disbursement/remainder paths, and regional/live score views", async function () {
+    const { ethers, networkHelpers, ctx } = await loadCtx();
+    const { adminMultisig, alice, bob, carol, other, alize, treasury, membershipRegistry, resilienceIndex, actionValidator, campaignManager } = ctx;
+
+    // Constructor zero-address guard
+    const CMFactory = await ethers.getContractFactory("CampaignManager");
+    await expect(
+      CMFactory.deploy(
+        ethers.ZeroAddress,
+        await treasury.getAddress(),
+        await membershipRegistry.getAddress(),
+        await resilienceIndex.getAddress(),
+        await actionValidator.getAddress(),
+        adminMultisig.address,
+        "ipfs://g",
+      ),
+    ).to.be.revertedWithCustomError(CMFactory, "ZeroAddressNotAllowed");
+
+    // grantDaoTimelock zero address
+    await expect(campaignManager.connect(adminMultisig).grantDaoTimelock(ethers.ZeroAddress)).to.be.revertedWithCustomError(campaignManager, "ZeroAddressNotAllowed");
+    await campaignManager.connect(adminMultisig).grantDaoTimelock(other.address);
+
+    // Authority & lookup edge cases
+    expect(await campaignManager.isCampaignAuthority(999n, adminMultisig.address)).to.equal(false);
+    expect(await campaignManager.isCampaignAuthority(1n, adminMultisig.address)).to.equal(true);
+    expect(await campaignManager.isOpenForCoupons(999n)).to.equal(false);
+    await expect(campaignManager.getCampaign(999n)).to.be.revertedWithCustomError(campaignManager, "CampaignNotFound");
+    await expect(campaignManager.getCampaignReport(1n)).to.be.revertedWithCustomError(campaignManager, "CampaignNotFound");
+
+    // Live regional/country/geo score views while campaign #1 is still ACTIVE (exercises live weight fallback)
+    const fr = "0x4652";
+    const idf = "0x313100";
+    const paris = "0x373500";
+    expect((await campaignManager.getCampaignIrcGeoPillars(1n, fr, idf, paris)).length).to.equal(6);
+    expect(await campaignManager.getCampaignIrcRegionScore(1n, fr, idf)).to.be.greaterThanOrEqual(0n);
+    expect(await campaignManager.getCampaignIceRegionScore(1n, fr, idf)).to.be.greaterThanOrEqual(0n);
+    expect(await campaignManager.getCampaignIceCountryScore(1n, fr)).to.be.greaterThanOrEqual(0n);
+
+    // createCampaign schedule & active guards
+    const latest = await ethers.provider.getBlock("latest");
+    const now = BigInt(latest!.timestamp);
+    const baseParams = {
+      cadence: CampaignCadence.ANNUAL,
+      fundingStartAt: now,
+      startAt: now + 100n,
+      endAt: now + 500n,
+      disbursementAuthority: adminMultisig.address,
+      couponsAllowedWhileActive: false,
+      tracksCommunityGoal: true,
+      tracksDaoThresholdGoal: false,
+      eurTarget: 10_000n * 10n ** 18n,
+      metadataURI: "ipfs://c2",
+    };
+    await expect(campaignManager.connect(other).createCampaign({ ...baseParams, cadence: CampaignCadence.GENESIS })).to.be.revertedWithCustomError(campaignManager, "InvalidCampaignSchedule");
+    await expect(campaignManager.connect(other).createCampaign({ ...baseParams, fundingStartAt: now + 200n })).to.be.revertedWithCustomError(campaignManager, "InvalidCampaignSchedule");
+    await expect(campaignManager.connect(other).createCampaign({ ...baseParams, endAt: now + 100n })).to.be.revertedWithCustomError(campaignManager, "InvalidCampaignSchedule");
+    await expect(campaignManager.connect(other).createCampaign({ ...baseParams, startAt: now })).to.be.revertedWithCustomError(campaignManager, "ActiveCampaignAlreadyExists");
+
+    // Disbursement & label guards on Campaign #1
+    await registerTestMember(ethers, ctx, alice, { memberType: MemberType.MEMBER });
+    const ref0 = ethers.ZeroHash;
+    await expect(campaignManager.connect(alice).setCampaignService(1n, 5n, true)).to.be.revertedWithCustomError(campaignManager, "UnauthorizedCaller");
+    await expect(campaignManager.connect(alice).recordEurDisbursement(1n, alice.address, ref0, 1n, false, "m")).to.be.revertedWithCustomError(campaignManager, "UnauthorizedCaller");
+    await expect(campaignManager.connect(adminMultisig).recordEurDisbursement(1n, ethers.ZeroAddress, ref0, 1n, false, "m")).to.be.revertedWithCustomError(campaignManager, "ZeroAddressNotAllowed");
+    await expect(campaignManager.connect(adminMultisig).recordEurDisbursement(1n, alice.address, ref0, 0n, false, "m")).to.be.revertedWithCustomError(campaignManager, "ZeroAmountNotAllowed");
+    await expect(campaignManager.connect(adminMultisig).recordEurDisbursement(1n, bob.address, ref0, 1n, false, "m")).to.be.revertedWithCustomError(campaignManager, "MemberNotActive");
+
+    await expect(campaignManager.connect(alice).fundCampaignAlzeUsage(1n, 1n)).to.be.revertedWithCustomError(campaignManager, "UnauthorizedCaller");
+    await expect(campaignManager.connect(adminMultisig).fundCampaignAlzeUsage(1n, 0n)).to.be.revertedWithCustomError(campaignManager, "ZeroAmountNotAllowed");
+    await campaignManager.connect(adminMultisig).fundCampaignAlzeUsage(1n, 50n * 10n ** 18n);
+
+    await expect(campaignManager.connect(alice).disburseCampaignAlze(1n, alice.address, ref0, 1n, false, "m")).to.be.revertedWithCustomError(campaignManager, "UnauthorizedCaller");
+    await expect(campaignManager.connect(adminMultisig).disburseCampaignAlze(1n, alice.address, ref0, 0n, false, "m")).to.be.revertedWithCustomError(campaignManager, "ZeroAmountNotAllowed");
+    await expect(campaignManager.connect(adminMultisig).disburseCampaignAlze(1n, alice.address, ref0, 100n * 10n ** 18n, false, "m")).to.be.revertedWithCustomError(campaignManager, "CampaignBudgetInsufficient");
+    await expect(campaignManager.connect(adminMultisig).disburseCampaignAlze(1n, ethers.ZeroAddress, ref0, 1n, false, "m")).to.be.revertedWithCustomError(campaignManager, "ZeroAddressNotAllowed");
+    await expect(campaignManager.connect(adminMultisig).disburseCampaignAlze(1n, bob.address, ref0, 1n, false, "m")).to.be.revertedWithCustomError(campaignManager, "MemberNotActive");
+
+    // Create Campaign #2 in FUNDING state while Campaign #1 is ACTIVE
+    await campaignManager.connect(other).createCampaign(baseParams);
+    await expect(campaignManager.connect(alice).activateCampaign(2n)).to.be.revertedWithCustomError(campaignManager, "UnauthorizedCaller");
+    await expect(campaignManager.connect(other).activateCampaign(2n)).to.be.revertedWithCustomError(campaignManager, "ActiveCampaignAlreadyExists");
+    await expect(campaignManager.connect(other).activateCampaign(1n)).to.be.revertedWithCustomError(campaignManager, "InvalidCampaignState");
+
+    // Close Campaign #1 -> test closed guards & returnToTreasury remainder
+    await campaignManager.connect(other).closeCampaign(1n);
+    await expect(campaignManager.connect(other).closeCampaign(1n)).to.be.revertedWithCustomError(campaignManager, "InvalidCampaignState");
+    await expect(campaignManager.connect(adminMultisig).setCampaignService(1n, 5n, true)).to.be.revertedWithCustomError(campaignManager, "InvalidCampaignState");
+    await expect(campaignManager.connect(adminMultisig).recordEurDisbursement(1n, alice.address, ref0, 1n, true, "m")).to.be.revertedWithCustomError(campaignManager, "InvalidCampaignState");
+    await expect(campaignManager.connect(adminMultisig).fundCampaignAlzeUsage(1n, 1n)).to.be.revertedWithCustomError(campaignManager, "InvalidCampaignState");
+    await expect(campaignManager.connect(adminMultisig).disburseCampaignAlze(1n, alice.address, ref0, 1n, true, "m")).to.be.revertedWithCustomError(campaignManager, "InvalidCampaignState");
+    await expect(campaignManager.connect(other).handleCampaignRemainder(1n, 1n, false)).to.be.revertedWithCustomError(campaignManager, "InvalidCampaignState");
+
+    // Return Campaign #1 remainder to treasury, then second attempt reverts ZeroAmountNotAllowed
+    await expect(campaignManager.connect(other).handleCampaignRemainder(1n, 0n, true)).to.emit(campaignManager, "CampaignRemainderSettled");
+    await expect(campaignManager.connect(other).handleCampaignRemainder(1n, 0n, true)).to.be.revertedWithCustomError(campaignManager, "ZeroAmountNotAllowed");
+
+    // Activate Campaign #2 (couponsAllowedWhileActive == false -> isOpenForCoupons false), try non-DAO early close, then expire & permissionless close
+    await expect(campaignManager.connect(other).activateCampaign(2n)).to.emit(campaignManager, "CampaignActivated");
+    expect(await campaignManager.isOpenForCoupons(2n)).to.equal(false);
+    await expect(campaignManager.connect(alice).closeCampaign(2n)).to.be.revertedWithCustomError(campaignManager, "UnauthorizedCaller");
+    await networkHelpers.time.increase(600);
+    await expect(campaignManager.connect(carol).closeCampaign(2n)).to.emit(campaignManager, "CampaignClosed");
+
+    // Create Campaign #3 starting immediately (startsNow == true while activeCampaignId == 0)
+    const latest3 = await ethers.provider.getBlock("latest");
+    const now3 = BigInt(latest3!.timestamp);
+    await expect(
+      campaignManager.connect(other).createCampaign({
+        ...baseParams,
+        fundingStartAt: now3,
+        startAt: now3,
+        endAt: now3 + 500n,
+        metadataURI: "ipfs://c3",
+      }),
+    ).to.emit(campaignManager, "CampaignActivated");
+    expect(await campaignManager.activeCampaignId()).to.equal(3n);
+  });
   });
 });

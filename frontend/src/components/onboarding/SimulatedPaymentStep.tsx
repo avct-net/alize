@@ -321,7 +321,7 @@ export function SimulatedPaymentStep({
           postalCode: location.postalCode,
           communeName: location.communeName,
           coordinates: location.coordinates,
-          images: profileImageUrl ? [profileImageUrl] : ["/venues/cacn-1.svg"],
+          images: profileImageUrl ? [profileImageUrl] : ["/venues/cacn-1.jpg"],
         }),
       });
 

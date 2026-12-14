@@ -57,11 +57,9 @@ const SEED_ACTORS: PublicActorRecord[] = [
     communeName: "Nîmes",
     coordinates: [4.3601, 43.8367],
     images: [
-      "/venues/cacn-1.svg",
-      "/venues/cacn-2.svg",
-      "/venues/cacn-3.svg",
-      "/venues/cacn-4.svg",
-      "/venues/cacn-5.svg",
+      "/venues/cacn-1.jpg",
+      "/venues/cacn-2.jpg",
+      "/venues/cacn-3.jpg",
     ],
     description:
       "Lieu dédié à la création contemporaine, résidences d'artistes et expositions monographiques au cœur du Gard.",
@@ -84,9 +82,8 @@ const SEED_ACTORS: PublicActorRecord[] = [
     communeName: "Anduze",
     coordinates: [3.9856, 44.0544],
     images: [
-      "/venues/adc-1.svg",
-      "/venues/adc-2.svg",
-      "/venues/adc-3.svg",
+      "/venues/adc-1.jpg",
+      "/venues/adc-2.jpg",
     ],
     description:
       "Artist-run space indépendant dédié aux pratiques expérimentales, éditions et rencontres publiques.",
@@ -109,9 +106,8 @@ const SEED_ACTORS: PublicActorRecord[] = [
     communeName: "Uzès",
     coordinates: [4.4197, 44.0125],
     images: [
-      "/venues/raco-1.svg",
-      "/venues/raco-2.svg",
-      "/venues/raco-3.svg",
+      "/venues/raco-1.jpg",
+      "/venues/raco-2.jpg",
     ],
     description:
       "Réseau fédérant les centres d'art, espaces indépendants et collectifs du territoire.",
@@ -133,7 +129,7 @@ const SEED_ACTORS: PublicActorRecord[] = [
     postalCode: "30610",
     communeName: "Sauve",
     coordinates: [3.9486, 43.9422],
-    images: ["/venues/cacn-2.svg"],
+    images: ["/venues/actor-vidourle.jpg"],
     description: "Collectif d'artistes plasticiens implanté à Sauve.",
     isBoostable: false,
     isActive: true,
@@ -154,7 +150,7 @@ const SEED_ACTORS: PublicActorRecord[] = [
     postalCode: "75018",
     communeName: "Paris",
     coordinates: [2.3431, 48.8867],
-    images: ["/venues/cacn-3.svg"],
+    images: ["/venues/actor-montmartre.jpg"],
     description:
       "Atelier de création plastique et gravure contemporaine à Montmartre (adhésion > 30 jours, probation expirée).",
     isBoostable: false,
@@ -175,7 +171,7 @@ const SEED_ACTORS: PublicActorRecord[] = [
     postalCode: "69001",
     communeName: "Lyon",
     coordinates: [4.832, 45.7676],
-    images: ["/venues/adc-1.svg", "/venues/adc-2.svg"],
+    images: ["/venues/actor-fabrique.jpg"],
     description:
       "Lieu d'exposition et de médiation dédié aux scènes émergentes en Auvergne-Rhône-Alpes (adhésion > 30 jours).",
     isBoostable: true,
@@ -196,7 +192,7 @@ const SEED_ACTORS: PublicActorRecord[] = [
     postalCode: "33000",
     communeName: "Bordeaux",
     coordinates: [-0.5792, 44.8378],
-    images: ["/venues/raco-2.svg"],
+    images: ["/venues/actor-garonne.jpg"],
     description:
       "Plateforme de commissariat d'exposition et de recherche territoriale en Nouvelle-Aquitaine (adhésion > 30 jours).",
     isBoostable: false,
@@ -217,7 +213,7 @@ const SEED_ACTORS: PublicActorRecord[] = [
     postalCode: "31000",
     communeName: "Toulouse",
     coordinates: [1.4442, 43.6047],
-    images: ["/venues/cacn-4.svg"],
+    images: ["/venues/actor-camille.jpg"],
     description:
       "Adhérente culturelle active en Occitanie participant aux expositions et rencontres du réseau Alize (adhésion > 30 jours).",
     isBoostable: false,

@@ -937,6 +937,14 @@ describe("ERC-4337 v0.7 Account Abstraction (AlizeSmartAccount + Factory + Verif
         .to.emit(paymaster, "WalletFactoryUpdated")
         .withArgs(walletFactoryAddr, ethers.ZeroAddress);
       expect(await paymaster.isCallAllowed(sender, batchCalldata)).to.equal(false);
+
+      // Truncated executeBatch calldata (< 196 bytes) is rejected when whitelist is enforced
+      const executeBatchSelector = accountIface.getFunction("executeBatch")!.selector;
+      expect(await paymaster.isCallAllowed(sender, `${executeBatchSelector}${"00".repeat(32)}`)).to.equal(false);
+
+      // Disabling whitelist enforcement makes isCallAllowed return true unconditionally
+      await paymaster.connect(adminMultisig).setEnforceTargetWhitelist(false);
+      expect(await paymaster.isCallAllowed(sender, batchCalldata)).to.equal(true);
     });
   });
 

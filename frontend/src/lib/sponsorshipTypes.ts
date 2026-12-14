@@ -36,6 +36,9 @@ export interface MemberSponsorshipsResponse {
   memberAddress: Address;
   walletAddress: Address | null;
   isMemberActive: boolean;
+  /** Immutable on-chain sponsor who invited this member (`MembershipRegistry.sponsorOf`). */
+  mySponsor?: Address | null;
+  mySponsorName?: string;
   balances: {
     /** Liquid ALZE held directly on the Smart Account (`Alize.balanceOf(member)`). */
     accountAlze: number;

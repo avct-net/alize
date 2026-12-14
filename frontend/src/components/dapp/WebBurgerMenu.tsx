@@ -40,9 +40,11 @@ export function AlizeLogoMark({ className = "h-5 w-5" }: { className?: string })
 export function InviteFriendCompactCard({
   memberAddress,
   bonusAlze = 5,
+  isMemberActive = true,
 }: {
   memberAddress: string;
   bonusAlze?: number;
+  isMemberActive?: boolean;
 }) {
   const [copied, setCopied] = useState(false);
 
@@ -53,6 +55,7 @@ export function InviteFriendCompactCard({
   const inviteUrl = `${origin}/?sponsor=${memberAddress}`;
 
   const handleCopy = async () => {
+    if (!isMemberActive) return;
     try {
       await navigator.clipboard.writeText(inviteUrl);
       setCopied(true);
@@ -63,6 +66,7 @@ export function InviteFriendCompactCard({
   };
 
   const handleShare = async () => {
+    if (!isMemberActive) return;
     const text = `Rejoins-moi sur Alize Chain ! En utilisant mon lien d'invitation, nous recevons chacun +${bonusAlze} ALZE à ton adhésion : ${inviteUrl}`;
     if (typeof navigator !== "undefined" && "share" in navigator) {
       try {
@@ -80,33 +84,68 @@ export function InviteFriendCompactCard({
   };
 
   return (
-    <div className="rounded-2xl border border-sky-200 bg-sky-50/80 p-3 dark:border-sky-900/60 dark:bg-sky-950/30">
+    <div
+      className={
+        isMemberActive
+          ? "rounded-2xl border border-sky-200 bg-sky-50/80 p-3 dark:border-sky-900/60 dark:bg-sky-950/30"
+          : "rounded-2xl border border-neutral-200 bg-neutral-100/80 p-3 opacity-65 dark:border-neutral-800 dark:bg-neutral-900/60"
+      }
+    >
       <div className="flex items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-neutral-900 dark:text-white">
-          <UserPlus className="h-3.5 w-3.5 text-[#00A4EB] dark:text-[#14C0EB]" />
+        <span
+          className={`inline-flex items-center gap-1.5 text-xs font-bold ${
+            isMemberActive
+              ? "text-neutral-900 dark:text-white"
+              : "text-neutral-500 dark:text-neutral-400"
+          }`}
+        >
+          <UserPlus
+            className={`h-3.5 w-3.5 ${
+              isMemberActive
+                ? "text-[#00A4EB] dark:text-[#14C0EB]"
+                : "text-neutral-400 dark:text-neutral-500"
+            }`}
+          />
           Inviter un ami
         </span>
-        <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-[#0082BA] dark:bg-sky-950 dark:text-[#14C0EB]">
-          +{bonusAlze} ALZE
+        <span
+          className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+            isMemberActive
+              ? "bg-white text-[#0082BA] dark:bg-sky-950 dark:text-[#14C0EB]"
+              : "bg-neutral-200 text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400"
+          }`}
+        >
+          {isMemberActive ? `+${bonusAlze} ALZE` : "Inactif"}
         </span>
       </div>
-      <p className="mt-1.5 text-[11px] leading-relaxed text-neutral-600 dark:text-neutral-300">
-        Partagez votre lien : vous et votre ami recevez chacun +{bonusAlze} ALZE
-        à son adhésion.
+      <p className="mt-1.5 text-[11px] leading-relaxed text-neutral-600 dark:text-neutral-400">
+        {isMemberActive
+          ? `Partagez votre lien : vous et votre ami recevez chacun +${bonusAlze} ALZE à son adhésion.`
+          : "Compte inactif on-chain : le lien d'invitation sera activé après validation Fondation."}
       </p>
       <div className="mt-2.5 flex items-center gap-1.5">
         <button
           type="button"
+          disabled={!isMemberActive}
           onClick={() => void handleShare()}
-          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-neutral-950 px-2.5 py-2 text-[11.5px] font-semibold text-white transition hover:bg-neutral-800 dark:bg-white dark:text-neutral-950"
+          className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-[11.5px] font-semibold transition ${
+            isMemberActive
+              ? "bg-neutral-950 text-white hover:bg-neutral-800 dark:bg-white dark:text-neutral-950"
+              : "cursor-not-allowed bg-neutral-300 text-neutral-500 dark:bg-neutral-800 dark:text-neutral-500"
+          }`}
         >
           <Share2 className="h-3.5 w-3.5" />
           <span>Partager</span>
         </button>
         <button
           type="button"
+          disabled={!isMemberActive}
           onClick={() => void handleCopy()}
-          className="inline-flex items-center justify-center gap-1 rounded-xl border border-neutral-200 bg-white px-2.5 py-2 text-[11.5px] font-semibold text-neutral-800 transition hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200"
+          className={`inline-flex items-center justify-center gap-1 rounded-xl border px-2.5 py-2 text-[11.5px] font-semibold transition ${
+            isMemberActive
+              ? "border-neutral-200 bg-white text-neutral-800 hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200"
+              : "cursor-not-allowed border-neutral-200 bg-neutral-100 text-neutral-400 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-500"
+          }`}
         >
           {copied ? (
             <Check className="h-3.5 w-3.5 text-emerald-600" />
@@ -126,6 +165,7 @@ interface WebBurgerMenuProps {
   session: AuthSession;
   membership: StoredMembership;
   initials: string;
+  isMemberActive?: boolean;
   onSignOut: () => void;
 }
 
@@ -135,6 +175,7 @@ export function WebBurgerMenu({
   session,
   membership,
   initials,
+  isMemberActive = true,
   onSignOut,
 }: WebBurgerMenuProps) {
   const { locale, setLocale, t } = useI18n();
@@ -213,7 +254,10 @@ export function WebBurgerMenu({
           </div>
 
           {/* 1.2 Invite Friend block in Burger Menu */}
-          <InviteFriendCompactCard memberAddress={membership.memberAddress} />
+          <InviteFriendCompactCard
+            memberAddress={membership.memberAddress}
+            isMemberActive={isMemberActive}
+          />
 
           {/* Language FR / EN */}
           <div className="rounded-2xl border border-neutral-200 bg-white p-3 dark:border-neutral-800 dark:bg-neutral-900">

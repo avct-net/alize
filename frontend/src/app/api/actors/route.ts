@@ -221,7 +221,7 @@ export async function POST(request: NextRequest) {
       images:
         Array.isArray(body.images) && body.images.length > 0
           ? body.images
-          : ["/venues/cacn-1.svg"],
+          : ["/venues/cacn-1.jpg"],
       description: body.description?.trim() || "",
       isBoostable: BOOSTABLE_TYPES.has(memberType),
       isActive: !requiresFoundationValidation(memberType),

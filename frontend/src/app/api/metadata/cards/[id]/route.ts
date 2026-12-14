@@ -28,7 +28,7 @@ export async function GET(
     description:
       actor.description ||
       `Carte d'adhérent Alize Chain — ${typeMeta.title} (${actor.communeName || actor.departmentCode})`,
-    image: actor.images[0] || "/venues/cacn-1.svg",
+    image: actor.images[0] || "/venues/cacn-1.jpg",
     attributes: [
       { trait_type: "MemberType", value: typeMeta.key },
       { trait_type: "Profil", value: typeMeta.title },

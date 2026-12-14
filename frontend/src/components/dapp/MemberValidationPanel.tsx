@@ -324,7 +324,7 @@ export function MemberValidationPanel({
                 >
                   <div className="flex items-start gap-3">
                     <img
-                      src={actor.images[0] || "/venues/cacn-1.svg"}
+                      src={actor.images[0] || "/venues/cacn-1.jpg"}
                       alt={actor.name}
                       className="h-12 w-12 shrink-0 rounded-xl bg-neutral-100 object-cover dark:bg-neutral-800"
                     />

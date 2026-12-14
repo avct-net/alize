@@ -16,11 +16,11 @@
     44.0544
   ],
   "images": [
-    "/venues/adc-1.svg",
-    "/venues/adc-2.svg",
-    "/venues/adc-3.svg"
+    "/venues/adc-1.jpg",
+    "/venues/adc-2.jpg"
   ],
   "description": "Artist-run space indépendant dédié aux pratiques expérimentales, éditions et rencontres publiques.",
   "isBoostable": true,
-  "createdAt": "2026-12-01T10:05:00.000Z"
+  "createdAt": "2026-12-01T10:05:00.000Z",
+  "isActive": true
 }

@@ -10,6 +10,7 @@ const { ethers, networkHelpers } = await network.create();
 const deployFixture = makeDeployFixture(ethers);
 
 describe("AlizePriceOracle", function () {
+  describe("Access control, bounds, circuit breaker, heartbeat & pause", function () {
   it("enforces RBAC, corridor bounds, step-change circuit breaker, heartbeat, emergency override, and pause", async function () {
     const [deployer, admin, updater, attacker] = await ethers.getSigners();
 
@@ -93,6 +94,76 @@ describe("AlizePriceOracle", function () {
     expect(aResumed).to.equal(40_000_000n);
   });
 
+  it("validates constructor config, setPriceBounds, emergencySetPrice bounds, getRoundData errors, and latestRoundId", async function () {
+    const [deployer, admin, updater] = await ethers.getSigners();
+    const OracleFactory = await ethers.getContractFactory("AlizePriceOracle", deployer);
+
+    await expect(
+      OracleFactory.deploy(8, 25_000_000n, 5_000_000n, 500_000_000n, 1500, ethers.ZeroAddress, updater.address),
+    ).to.be.revertedWithCustomError(OracleFactory, "ZeroAddressNotAllowed");
+
+    await expect(
+      OracleFactory.deploy(0, 25_000_000n, 5_000_000n, 500_000_000n, 1500, admin.address, updater.address),
+    ).to.be.revertedWithCustomError(OracleFactory, "InvalidOracleConfig");
+    await expect(
+      OracleFactory.deploy(19, 25_000_000n, 5_000_000n, 500_000_000n, 1500, admin.address, updater.address),
+    ).to.be.revertedWithCustomError(OracleFactory, "InvalidOracleConfig");
+    await expect(
+      OracleFactory.deploy(8, 25_000_000n, 0n, 500_000_000n, 1500, admin.address, updater.address),
+    ).to.be.revertedWithCustomError(OracleFactory, "InvalidOracleConfig");
+    await expect(
+      OracleFactory.deploy(8, 25_000_000n, 50_000_000n, 10_000_000n, 1500, admin.address, updater.address),
+    ).to.be.revertedWithCustomError(OracleFactory, "InvalidOracleConfig");
+    await expect(
+      OracleFactory.deploy(8, 25_000_000n, 5_000_000n, 500_000_000n, 10001, admin.address, updater.address),
+    ).to.be.revertedWithCustomError(OracleFactory, "InvalidOracleConfig");
+    await expect(
+      OracleFactory.deploy(8, 1_000_000n, 5_000_000n, 500_000_000n, 1500, admin.address, updater.address),
+    ).to.be.revertedWithCustomError(OracleFactory, "PriceOutOfBounds");
+
+    const oracle = await OracleFactory.deploy(
+      8,
+      25_000_000n,
+      5_000_000n,
+      500_000_000n,
+      1500,
+      admin.address,
+      ethers.ZeroAddress,
+    );
+    await oracle.waitForDeployment();
+    expect(await oracle.latestRoundId()).to.equal(1n);
+
+    await expect(oracle.getRoundData(0n)).to.be.revertedWithCustomError(oracle, "RoundNotFound");
+    await expect(oracle.getRoundData(99n)).to.be.revertedWithCustomError(oracle, "RoundNotFound");
+
+    await expect(oracle.connect(admin).emergencySetPrice(1_000_000n)).to.be.revertedWithCustomError(
+      oracle,
+      "PriceOutOfBounds",
+    );
+
+    await expect(oracle.connect(admin).setPriceBounds(0n, 500_000_000n, 1500)).to.be.revertedWithCustomError(
+      oracle,
+      "InvalidOracleConfig",
+    );
+    await expect(oracle.connect(admin).setPriceBounds(50_000_000n, 10_000_000n, 1500)).to.be.revertedWithCustomError(
+      oracle,
+      "InvalidOracleConfig",
+    );
+    await expect(oracle.connect(admin).setPriceBounds(5_000_000n, 500_000_000n, 10001)).to.be.revertedWithCustomError(
+      oracle,
+      "InvalidOracleConfig",
+    );
+
+    await expect(oracle.connect(admin).setPriceBounds(10_000_000n, 800_000_000n, 2000))
+      .to.emit(oracle, "PriceBoundsUpdated")
+      .withArgs(10_000_000n, 800_000_000n, 2000);
+    expect(await oracle.minPrice()).to.equal(10_000_000n);
+    expect(await oracle.maxPrice()).to.equal(800_000_000n);
+    expect(await oracle.maxStepBps()).to.equal(2000n);
+  });
+  });
+
+  describe("MembershipRegistry live integration", function () {
   it("integrates directly with MembershipRegistry for live registration conversion and staleness/pause guards", async function () {
     const ctx = await networkHelpers.loadFixture(deployFixture);
     const { adminMultisig, alice, bob, membershipRegistry, alize } = ctx;
@@ -114,5 +185,6 @@ describe("AlizePriceOracle", function () {
     await prodOracle.connect(adminMultisig).heartbeat();
     const { wallet: bobWallet } = await registerTestMember(ethers, ctx, bob, { memberType: MemberType.MEMBER });
     expect(await alize.balanceOf(await bobWallet.getAddress())).to.equal(36n * 10n ** 18n);
+  });
   });
 });

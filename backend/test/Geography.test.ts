@@ -20,6 +20,7 @@ const { ethers, networkHelpers } = await network.create();
 const deployFixture = makeDeployFixture(ethers);
 
 describe("Geography", function () {
+  describe("Multi-country administrative repository", function () {
   it("validates multi-country repository, France 101 departments (75, 2A, 2B, 974), optional subdivision for PT, and rejects invalid codes", async function () {
     const ctx = await networkHelpers.loadFixture(deployFixture);
     const { adminMultisig, alice, bob, foundationSigner, membershipRegistry } = ctx;
@@ -165,7 +166,9 @@ describe("Geography", function () {
       });
     }
   });
+  });
 
+  describe("Storage packing & member relocation", function () {
   it("verifies MemberProfile 3-slot storage packing and offsets 19 / 21 / 24 in solc storage layout", async function () {
     const buildInfoDir = path.resolve("artifacts/build-info");
     const jsonFiles = fs
@@ -302,7 +305,9 @@ describe("Geography", function () {
       await resilienceIndex.getIrcRegionScore(1n, encodeCountryCode("FR"), encodeRegionCode("11")),
     ).to.equal(frRegionScoreSnap1);
   });
+  });
 
+  describe("Geo-validated actions & realizations", function () {
   it("validates action EIP-712 geo integrity, venue match vs off-site service rules, and unique realizationId", async function () {
     const ctx = await networkHelpers.loadFixture(deployFixture);
     const { adminMultisig, alice, bob, actionValidator } = ctx;
@@ -360,7 +365,9 @@ describe("Geography", function () {
       actionValidator.connect(adminMultisig).recordRealization(bob.address, realId, makeGeoLocation("FR", "75")),
     ).to.be.revertedWithCustomError(ctx.resilienceIndex, "RealizationAlreadyRecorded");
   });
+  });
 
+  describe("Cross-border coupons, deactivation & O(1) snapshots", function () {
   it("handles cross-border coupons, territorial deactivation without blocking financial exits or coupon corrections, and O(1) snapshot gas", async function () {
     const ctx = await networkHelpers.loadFixture(deployFixture);
     const {
@@ -493,5 +500,6 @@ describe("Geography", function () {
 
     const [nlReg] = await resilienceIndex.getCountryStocks(encodeCountryCode("NL"));
     expect(nlReg).to.equal(1n);
+  });
   });
 });

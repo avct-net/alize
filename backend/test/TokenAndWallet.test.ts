@@ -11,6 +11,7 @@ const { ethers, networkHelpers } = await network.create();
 const deployFixture = makeDeployFixture(ethers);
 
 describe("TokenAndWallet", function () {
+  describe("Alize ERC-20 token (fixed supply & permit)", function () {
   it("mints exact 50,000,000 ALZE supply once with no post-deployment mint function or MINTER_ROLE", async function () {
     const { adminMultisig, alice, alize, treasury } = await networkHelpers.loadFixture(deployFixture);
 
@@ -81,7 +82,9 @@ describe("TokenAndWallet", function () {
     await freshAlize.connect(alice).burn(10n * 10n ** 18n);
     expect(await freshAlize.totalSupply()).to.equal(TOTAL_SUPPLY - 10n * 10n ** 18n);
   });
+  });
 
+  describe("WalletFactory & EIP-1167 AlizeWallet deployment", function () {
   it("deploys EIP-1167 AlizeWallet atomically via WalletFactory and prevents master or double initialization", async function () {
     const { adminMultisig, alice, bob, alize, walletImpl, walletFactory } =
       await networkHelpers.loadFixture(deployFixture);
@@ -132,7 +135,9 @@ describe("TokenAndWallet", function () {
       walletFactory.connect(adminMultisig).createWallet(alice.address),
     ).to.be.revertedWithCustomError(walletFactory, "WalletCreationFailed");
   });
+  });
 
+  describe("Vault sovereignty, probation locks & spender whitelist", function () {
   it("allows deposits and sovereign withdrawals even if the member is suspended (P0 invariant)", async function () {
     const ctx = await networkHelpers.loadFixture(deployFixture);
     const { adminMultisig, alice, bob, alize, treasury, membershipRegistry } = ctx;
@@ -282,5 +287,6 @@ describe("TokenAndWallet", function () {
     await expect(
       rawClone.initialize(alice.address, await walletFactory.getAddress(), ethers.ZeroAddress),
     ).to.be.revertedWithCustomError(rawClone, "ZeroAddressNotAllowed");
+  });
   });
 });

@@ -3,10 +3,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, MapPin, ShieldCheck, UserPlus } from "lucide-react";
 import { getAddress, isAddress, type Address } from "viem";
+import { useReadContract } from "wagmi";
 import { AuthStep } from "@/components/auth/AuthStep";
 import { DAppShell } from "@/components/dapp/DAppShell";
 import { useI18n } from "@/i18n/I18nProvider";
 import { useAuthAccount, type StoredMembership } from "@/lib/authAccount";
+import { CONTRACT_ADDRESSES, MEMBERSHIP_REGISTRY_ABI } from "@/lib/contracts";
 import type { SelectedLocation } from "@/lib/geo";
 import { getMemberTypeMeta, MemberTypeId } from "@/lib/memberTypes";
 import { activeChain, activeChainId } from "@/lib/wagmi";
@@ -71,6 +73,15 @@ export function OnboardingFlow() {
   const [sigle, setSigle] = useState("");
   const [profileImageUrl, setProfileImageUrl] = useState<string | null>(null);
   const [sponsorAddress, setSponsorAddress] = useState<Address | null>(null);
+
+  const { data: sponsorIsActiveOnChain } = useReadContract({
+    chainId: activeChainId,
+    address: CONTRACT_ADDRESSES.MembershipRegistry,
+    abi: MEMBERSHIP_REGISTRY_ABI,
+    functionName: "isActive",
+    args: sponsorAddress ? [sponsorAddress] : undefined,
+    query: { enabled: Boolean(sponsorAddress) },
+  });
 
   // Capture referral link `?sponsor=0x...` (or `?ref=0x...`) from URL or localStorage
   useEffect(() => {
@@ -447,10 +458,24 @@ export function OnboardingFlow() {
           )}
 
           {!isDAppScreen && sponsorAddress && (
-            <div className="mx-5 mt-3 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900 dark:border-emerald-900/60 dark:bg-emerald-950/50 dark:text-emerald-200">
-              <UserPlus className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+            <div
+              className={
+                sponsorIsActiveOnChain === false
+                  ? "mx-5 mt-3 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/50 dark:text-amber-200"
+                  : "mx-5 mt-3 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900 dark:border-emerald-900/60 dark:bg-emerald-950/50 dark:text-emerald-200"
+              }
+            >
+              <UserPlus
+                className={`h-3.5 w-3.5 shrink-0 ${
+                  sponsorIsActiveOnChain === false
+                    ? "text-amber-600 dark:text-amber-400"
+                    : "text-emerald-600 dark:text-emerald-400"
+                }`}
+              />
               <span className="truncate">
-                Parrainage détecté ({sponsorAddress.slice(0, 6)}…{sponsorAddress.slice(-4)}) • +5 ALZE à l&apos;adhésion
+                {sponsorIsActiveOnChain === false
+                  ? `Parrain non actif on-chain (${sponsorAddress.slice(0, 6)}…${sponsorAddress.slice(-4)}) • prime +5 ALZE indisponible`
+                  : `Parrainage détecté (${sponsorAddress.slice(0, 6)}…${sponsorAddress.slice(-4)}) • +5 ALZE à l'adhésion`}
               </span>
             </div>
           )}

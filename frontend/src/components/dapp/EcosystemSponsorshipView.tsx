@@ -48,7 +48,9 @@ import type {
   DelegationItem,
   MemberSponsorshipsResponse,
 } from "@/lib/sponsorshipTypes";
+import { computeVaultBalanceSummary } from "@/lib/vaultBalances";
 import { activeChainId, ensureActiveChainInWallet } from "@/lib/wagmi";
+import type { RecordedActivityItem } from "./QrScannerPanel";
 
 type CategoryFilter = "all" | "persons" | "structures";
 
@@ -70,6 +72,7 @@ interface EcosystemSponsorshipViewProps {
   membership: StoredMembership;
   actorsInDept: EcosystemActorLike[];
   otherActors: EcosystemActorLike[];
+  scannedActivities?: RecordedActivityItem[];
   onGoNews: () => void;
   onGoQr: () => void;
 }
@@ -102,6 +105,7 @@ export function EcosystemSponsorshipView({
   membership,
   actorsInDept,
   otherActors,
+  scannedActivities = [],
   onGoNews,
   onGoQr,
 }: EcosystemSponsorshipViewProps) {
@@ -138,7 +142,9 @@ export function EcosystemSponsorshipView({
       if (membership.boostBeneficiaryName) {
         qs.set("boostBeneficiary", membership.boostBeneficiaryName);
       }
-      const res = await fetch(`/api/sponsorships?${qs.toString()}`);
+      const res = await fetch(`/api/sponsorships?${qs.toString()}`, {
+        cache: "no-store",
+      });
       if (res.ok) {
         const json = (await res.json()) as MemberSponsorshipsResponse;
         setSpData(json);
@@ -156,7 +162,7 @@ export function EcosystemSponsorshipView({
 
   useEffect(() => {
     void loadSponsorships();
-  }, [loadSponsorships]);
+  }, [loadSponsorships, scannedActivities.length]);
 
   const myAddr = membership.memberAddress.toLowerCase();
   const eligibleDept = useMemo(
@@ -211,29 +217,29 @@ export function EcosystemSponsorshipView({
   const minSoutienAlze = spData?.rules.minSoutienAlze ?? 10;
   const lockDays = spData?.rules.soutienLockDays ?? 321;
   const bonusAlze = spData?.rules.parrainageBonusAlze ?? 5;
-  const accountAlze = spData?.balances.accountAlze ?? 0;
-  const vaultUnlockedAlze = spData?.balances.vaultUnlockedAlze ?? 0;
 
-  // Match Coffre Alize probation fallback when account has no deployed on-chain AlizeWallet (PoC mode)
-  const createdMs = new Date(membership.createdAt).getTime();
-  const probationEndMs = Number.isFinite(createdMs)
-    ? createdMs + 30 * 24 * 60 * 60 * 1000
-    : Date.now() + 30 * 24 * 60 * 60 * 1000;
-  const isInProbationPoc = Date.now() < probationEndMs;
-  const hasOnChainVault = Boolean(spData?.walletAddress);
-  const vaultLockedAlze = hasOnChainVault
-    ? (spData?.balances.vaultLockedAlze ?? 0)
-    : isInProbationPoc
-      ? 9.6
-      : 0;
-  const totalAvailableAlze = spData?.balances.totalAvailableAlze ?? 0;
-  const vaultUnlockTs =
-    spData?.balances.vaultUnlockTimestamp ||
-    (!hasOnChainVault && isInProbationPoc
-      ? Math.floor(probationEndMs / 1000)
-      : 0);
+  const { summary: vaultSummary } = computeVaultBalanceSummary({
+    membershipCreatedAt: membership.createdAt,
+    sponsorshipData: spData,
+    scannedActivities,
+  });
+
+  const {
+    hasOnChainData,
+    accountAlze,
+    vaultUnlockedAlze,
+    availableAlze: totalAvailableAlze,
+    lockedAlze: vaultLockedAlze,
+    totalAlze: totalCombinedAlze,
+    probationDaysLeft,
+    vaultUnlockTimestamp: vaultUnlockTs,
+  } = vaultSummary;
+
   const hasEnoughAlze = totalAvailableAlze >= minSoutienAlze;
   const missingAlze = Math.max(0, minSoutienAlze - totalAvailableAlze);
+  const canInviteFriend = spData?.onChain
+    ? spData.isMemberActive
+    : membership.isActive !== false;
   const dateLocale = locale === "fr" ? "fr-FR" : "en-US";
 
   const openModal = (actor: EcosystemActorLike) => {
@@ -402,6 +408,7 @@ export function EcosystemSponsorshipView({
   };
 
   const handleQuickInvite = async () => {
+    if (!canInviteFriend) return;
     const origin =
       typeof window !== "undefined"
         ? window.location.origin
@@ -454,7 +461,7 @@ export function EcosystemSponsorshipView({
       >
         <div className="flex items-start gap-3">
           <img
-            src={actor.images[0] || "/venues/cacn-1.svg"}
+            src={actor.images[0] || "/venues/cacn-1.jpg"}
             alt={actor.name}
             className="h-14 w-14 shrink-0 rounded-xl bg-neutral-100 object-cover dark:bg-neutral-800"
           />
@@ -525,18 +532,32 @@ export function EcosystemSponsorshipView({
         <div className="mt-2 text-2xl font-extrabold">
           {totalAvailableAlze.toFixed(2)} ALZE
         </div>
-        <div className="mt-1 text-xs text-neutral-300">
-          Compte actif : {accountAlze.toFixed(2)} ALZE • Coffre déverrouillé :{" "}
-          {vaultUnlockedAlze.toFixed(2)} ALZE
-          {vaultLockedAlze > 0 &&
-            ` • En probation (30 j) : ${vaultLockedAlze.toFixed(2)} ALZE`}
-        </div>
-        <div className="mt-2 flex items-center justify-between border-t border-white/10 pt-2 text-xs text-neutral-300">
-          <span>Solde total (disponible + probation)</span>
-          <span className="font-bold text-white">
-            {(totalAvailableAlze + vaultLockedAlze).toFixed(2)} ALZE
-          </span>
-        </div>
+        {hasOnChainData && (
+          <div className="mt-1 text-xs text-neutral-400">
+            Compte actif : {accountAlze.toFixed(2)} ALZE • Coffre déverrouillé :{" "}
+            {vaultUnlockedAlze.toFixed(2)} ALZE
+          </div>
+        )}
+        {vaultLockedAlze > 0 && (
+          <div className="mt-2.5 space-y-2">
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-[11px] text-neutral-200">
+              <Lock className="h-3 w-3" />
+              <span>
+                {t("dapp.account.sections.vaultLocked")} :{" "}
+                {vaultLockedAlze.toFixed(2)} ALZE
+                {probationDaysLeft > 0
+                  ? ` (${t("dapp.account.sections.vaultProbationDays", { days: probationDaysLeft })})`
+                  : ""}
+              </span>
+            </div>
+            <div className="flex items-center justify-between border-t border-white/10 pt-2 text-xs text-neutral-300">
+              <span>{t("dapp.account.sections.vaultTotal")}</span>
+              <span className="font-bold text-white">
+                {totalCombinedAlze.toFixed(2)} ALZE
+              </span>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Heading + 3-way Category Filter */}
@@ -853,20 +874,41 @@ export function EcosystemSponsorshipView({
 
                 <button
                   type="button"
+                  disabled={!canInviteFriend}
                   onClick={() => void handleQuickInvite()}
-                  className="flex w-full items-center gap-3 rounded-2xl border border-neutral-200 bg-white p-3 text-left transition hover:bg-neutral-50 dark:border-neutral-800 dark:bg-neutral-900"
+                  className={`flex w-full items-center gap-3 rounded-2xl border p-3 text-left transition ${
+                    canInviteFriend
+                      ? "border-neutral-200 bg-white hover:bg-neutral-50 dark:border-neutral-800 dark:bg-neutral-900"
+                      : "cursor-not-allowed border-neutral-200 bg-neutral-100 opacity-60 dark:border-neutral-800 dark:bg-neutral-900/60"
+                  }`}
                 >
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-neutral-100 text-[#00A4EB] dark:bg-neutral-800">
+                  <div
+                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                      canInviteFriend
+                        ? "bg-neutral-100 text-[#00A4EB] dark:bg-neutral-800"
+                        : "bg-neutral-200 text-neutral-400 dark:bg-neutral-800 dark:text-neutral-500"
+                    }`}
+                  >
                     <UserPlus className="h-4 w-4" />
                   </div>
                   <div>
-                    <div className="text-xs font-bold text-neutral-950 dark:text-white">
-                      {inviteCopied
-                        ? "Lien d'invitation copié !"
-                        : "Inviter un ami sur Alize"}
+                    <div
+                      className={`text-xs font-bold ${
+                        canInviteFriend
+                          ? "text-neutral-950 dark:text-white"
+                          : "text-neutral-500 dark:text-neutral-400"
+                      }`}
+                    >
+                      {!canInviteFriend
+                        ? "Inviter un ami (compte inactif)"
+                        : inviteCopied
+                          ? "Lien d'invitation copié !"
+                          : "Inviter un ami sur Alize"}
                     </div>
                     <div className="text-[11px] text-neutral-500 dark:text-neutral-400">
-                      +{bonusAlze} ALZE crédités à son adhésion via votre lien.
+                      {canInviteFriend
+                        ? `+${bonusAlze} ALZE crédités à son adhésion via votre lien.`
+                        : "Disponible dès que votre compte est actif on-chain (validation Fondation)."}
                     </div>
                   </div>
                 </button>

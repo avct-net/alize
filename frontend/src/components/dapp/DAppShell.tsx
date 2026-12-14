@@ -308,6 +308,11 @@ export function DAppShell({
     (memberServerActive === false ||
       (memberServerActive === null && membership.isActive === false));
 
+  const isMemberActiveForInvite =
+    onChainMemberActive !== undefined
+      ? Boolean(onChainMemberActive)
+      : !isCurrentMemberPendingValidation && membership.isActive !== false;
+
   const canCreateNewsType = canPublishNewsMemberType(membership.memberType);
   const canCreateNews =
     canManageActions ||
@@ -779,7 +784,10 @@ export function DAppShell({
 
         {/* Bottom sidebar controls: Invite Friend, Language, Theme & Member quick profile */}
         <div className="space-y-3 border-t border-neutral-200/70 pt-4 dark:border-neutral-800">
-          <InviteFriendCompactCard memberAddress={membership.memberAddress} />
+          <InviteFriendCompactCard
+            memberAddress={membership.memberAddress}
+            isMemberActive={isMemberActiveForInvite}
+          />
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -881,6 +889,7 @@ export function DAppShell({
         session={session}
         membership={membership}
         initials={initials}
+        isMemberActive={isMemberActiveForInvite}
         onSignOut={onSignOut}
       />
 
@@ -1035,6 +1044,7 @@ export function DAppShell({
               membership={membership}
               icePercent={icePercent}
               scannedActivities={scannedActivities}
+              isMemberActive={isMemberActiveForInvite}
               onBack={() => setAccountView("main")}
             />
           )}

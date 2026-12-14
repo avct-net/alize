@@ -49,7 +49,7 @@ function ActorCarouselCard({
   const images =
     actor.images && actor.images.length > 0
       ? actor.images
-      : ["/venues/cacn-1.svg"];
+      : ["/venues/cacn-1.jpg"];
   const { rating, votes } = generateSimulatedRating(`${actor.id}-${actor.name}`);
 
   const prevSlide = () =>

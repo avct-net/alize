@@ -16,13 +16,12 @@
     43.8367
   ],
   "images": [
-    "/venues/cacn-1.svg",
-    "/venues/cacn-2.svg",
-    "/venues/cacn-3.svg",
-    "/venues/cacn-4.svg",
-    "/venues/cacn-5.svg"
+    "/venues/cacn-1.jpg",
+    "/venues/cacn-2.jpg",
+    "/venues/cacn-3.jpg"
   ],
   "description": "Lieu dédié à la création contemporaine, résidences d'artistes et expositions monographiques au cœur du Gard.",
   "isBoostable": true,
-  "createdAt": "2026-12-01T10:00:00.000Z"
+  "createdAt": "2026-12-01T10:00:00.000Z",
+  "isActive": true
 }

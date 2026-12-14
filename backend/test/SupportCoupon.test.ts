@@ -11,13 +11,13 @@ import {
 
 describe("SupportCoupon (Campaign-Exclusive Model B: 80% EUR / 10% Foundation / 10% Staking 321d)", function () {
   async function loadCtx() {
-    const { ethers, networkHelpers } = await network.connect();
+    const { ethers, networkHelpers } = await network.create();
     const ctx = await networkHelpers.loadFixture(makeDeployFixture(ethers));
     return { ethers, networkHelpers, ctx };
   }
 
   async function buyCouponHelper(
-    ethers: Awaited<ReturnType<typeof network.connect>>["ethers"],
+    ethers: Awaited<ReturnType<typeof network.create>>["ethers"],
     ctx: Awaited<ReturnType<ReturnType<typeof makeDeployFixture>>>,
     buyer: Awaited<ReturnType<typeof ethers.getSigners>>[number],
     params: {
@@ -64,6 +64,7 @@ describe("SupportCoupon (Campaign-Exclusive Model B: 80% EUR / 10% Foundation / 
     };
   }
 
+  describe("Campaign coupon series configuration", function () {
   it("initializes Campaign #1 with a single open coupon series (5 EUR - 5,000 EUR) and 80/10/10 split", async function () {
     const { ctx } = await loadCtx();
 
@@ -110,7 +111,9 @@ describe("SupportCoupon (Campaign-Exclusive Model B: 80% EUR / 10% Foundation / 
       buyCouponHelper(ethers, ctx, ctx.alice, { seriesId: 2n, fiatAmountEur: 15n * 10n ** 18n, tag: "soldout" }),
     ).to.be.revertedWithCustomError(ctx.supportCoupon, "CouponSeriesSoldOut");
   });
+  });
 
+  describe("Model B purchases & target eligibility", function () {
   it("executes Model B purchase with 10% ALZE boosted (100% donation, 321d lock) toward a boostable structure", async function () {
     const { ethers, ctx } = await loadCtx();
     const { walletAddress: buyerWallet } = await registerTestMember(ethers, ctx, ctx.alice, {
@@ -228,7 +231,9 @@ describe("SupportCoupon (Campaign-Exclusive Model B: 80% EUR / 10% Foundation / 
     expect(await ctx.alize.balanceOf(await ctx.treasury.getAddress())).to.equal(treBefore + 20n * 10n ** 18n);
     expect(await ctx.alizeStaking.campaignReserveStakedOf(1n)).to.equal(0n);
   });
+  });
 
+  describe("Governance, pause & refund reversal", function () {
   it("restricts split modification strictly to DAO_ROLE, supports pause, and accurately reverses refunded coupons", async function () {
     const { ethers, ctx } = await loadCtx();
     await registerTestMember(ethers, ctx, ctx.alice, { memberType: MemberType.MEMBER });
@@ -300,5 +305,164 @@ describe("SupportCoupon (Campaign-Exclusive Model B: 80% EUR / 10% Foundation / 
       tag: "funding-phase-c2",
     });
     expect((await ctx.campaignManager.getCampaign(2n)).eurRaised).to.equal(40n * 10n ** 18n);
+  });
+
+  it("covers constructor guards, series status, split/amount/cap/oracle/attestation/location reverts, admin setters, and views", async function () {
+    const { ethers, networkHelpers, ctx } = await loadCtx();
+    const { adminMultisig, alice, bob, carol, foundationSigner, alize, treasury, membershipRegistry, alizeStaking, resilienceIndex, campaignManager, oracle, supportCoupon } = ctx;
+
+    // Constructor zero-address guards
+    const CouponFactory = await ethers.getContractFactory("SupportCoupon");
+    const a = await alize.getAddress();
+    const tr = await treasury.getAddress();
+    const mr = await membershipRegistry.getAddress();
+    const st = await alizeStaking.getAddress();
+    const ri = await resilienceIndex.getAddress();
+    const cm = await campaignManager.getAddress();
+    const po = await oracle.getAddress();
+    await expect(CouponFactory.deploy(ethers.ZeroAddress, tr, mr, st, ri, cm, po, adminMultisig.address)).to.be.revertedWithCustomError(CouponFactory, "ZeroAddressNotAllowed");
+    await expect(CouponFactory.deploy(a, tr, mr, st, ri, cm, po, ethers.ZeroAddress)).to.be.revertedWithCustomError(CouponFactory, "ZeroAddressNotAllowed");
+
+    // Admin setters & invalid configs
+    await expect(supportCoupon.connect(adminMultisig).setCouponAmountBounds(0n, 100n)).to.be.revertedWithCustomError(supportCoupon, "CouponAmountOutOfBounds");
+    await expect(supportCoupon.connect(adminMultisig).setCouponAmountBounds(200n, 100n)).to.be.revertedWithCustomError(supportCoupon, "CouponAmountOutOfBounds");
+    await supportCoupon.connect(adminMultisig).setCouponAmountBounds(5n * 10n ** 18n, 5_000n * 10n ** 18n);
+    await supportCoupon.connect(adminMultisig).setCouponCaps(100n * 10n ** 18n, 150n * 10n ** 18n, 30 * 24 * 3600);
+    await expect(supportCoupon.connect(adminMultisig).setPriceOracle(ethers.ZeroAddress)).to.be.revertedWithCustomError(supportCoupon, "ZeroAddressNotAllowed");
+    await supportCoupon.connect(adminMultisig).setPriceOracle(po);
+    await supportCoupon.connect(adminMultisig).setMaxOracleStaleness(3600);
+    await supportCoupon.connect(adminMultisig).setMaxOracleDeviationBps(2000, 25_000_000n);
+    await expect(supportCoupon.connect(adminMultisig).setFoundationPaymentSigner(ethers.ZeroAddress)).to.be.revertedWithCustomError(supportCoupon, "ZeroAddressNotAllowed");
+
+    // Invalid series bounds & series lookup
+    await expect(supportCoupon.connect(adminMultisig).createCouponSeries(1n, 0n, 100n * 10n ** 18n, 0n, "ipfs://bad")).to.be.revertedWithCustomError(supportCoupon, "CouponAmountOutOfBounds");
+    await expect(supportCoupon.getCouponSeries(999n)).to.be.revertedWithCustomError(supportCoupon, "CouponSeriesNotFound");
+
+    // Invalid split distribution via DAO_ROLE
+    await campaignManager.connect(adminMultisig).grantDaoTimelock(carol.address);
+    await supportCoupon.connect(adminMultisig).grantRole(ctx.roles.DAO_ROLE, carol.address);
+    await expect(
+      supportCoupon.connect(carol).setCampaignSplitConfig({
+        campaignShareBps: 5000,
+        foundationShareBps: 1000,
+        stakingShareBps: 1000,
+      }),
+    ).to.be.revertedWithCustomError(supportCoupon, "InvalidCouponDistribution");
+
+    // setCouponSeriesActive guards & toggle
+    await expect(supportCoupon.connect(adminMultisig).setCouponSeriesActive(999n, false)).to.be.revertedWithCustomError(supportCoupon, "CouponSeriesNotFound");
+    await expect(supportCoupon.connect(alice).setCouponSeriesActive(1n, false)).to.be.revertedWithCustomError(supportCoupon, "UnauthorizedCaller");
+
+    await registerTestMember(ethers, ctx, alice, { memberType: MemberType.MEMBER });
+    await registerTestMember(ethers, ctx, bob, { memberType: MemberType.EXHIBITION_VENUE });
+
+    // Helper to sign arbitrary coupon attestation
+    const signCustom = async (overrides: Partial<Parameters<typeof signCouponPaymentAttestation>[3]>) => {
+      const latest = await ethers.provider.getBlock("latest");
+      return signCouponPaymentAttestation(ethers, await supportCoupon.getAddress(), foundationSigner, {
+        buyer: alice.address,
+        fiatAmountEur: 20n * 10n ** 18n,
+        paymentRef: ethers.keccak256(ethers.toUtf8Bytes(`ref-${nextNonce()}`)),
+        seriesId: 1n,
+        optionalBoostTarget: ethers.ZeroAddress,
+        deadline: BigInt(latest!.timestamp) + 3600n,
+        nonce: nextNonce(),
+        ...overrides,
+      });
+    };
+
+    // Unregistered / inactive buyer
+    const unreg = await signCustom({ buyer: carol.address });
+    await expect(supportCoupon.connect(carol).buyCampaignCoupon(1n, ethers.ZeroAddress, unreg.attestation, unreg.signature)).to.be.revertedWithCustomError(supportCoupon, "MemberNotActive");
+
+    // Missing series & inactive series
+    const missSeries = await signCustom({ seriesId: 999n });
+    await expect(supportCoupon.connect(alice).buyCampaignCoupon(999n, ethers.ZeroAddress, missSeries.attestation, missSeries.signature)).to.be.revertedWithCustomError(supportCoupon, "CouponSeriesNotFound");
+
+    await expect(supportCoupon.connect(adminMultisig).setCouponSeriesActive(1n, false)).to.emit(supportCoupon, "CouponSeriesStatusUpdated");
+    const inactSeries = await signCustom({});
+    await expect(supportCoupon.connect(alice).buyCampaignCoupon(1n, ethers.ZeroAddress, inactSeries.attestation, inactSeries.signature)).to.be.revertedWithCustomError(supportCoupon, "CouponSeriesNotActive");
+    await supportCoupon.connect(adminMultisig).setCouponSeriesActive(1n, true);
+
+    // Self-boost & inactive boost target
+    const selfBoost = await signCustom({ optionalBoostTarget: alice.address });
+    await expect(supportCoupon.connect(alice).buyCampaignCoupon(1n, alice.address, selfBoost.attestation, selfBoost.signature)).to.be.revertedWithCustomError(supportCoupon, "InvalidCouponTarget");
+
+    await membershipRegistry.connect(adminMultisig).setMemberActiveState(bob.address, false);
+    const inactTarget = await signCustom({ optionalBoostTarget: bob.address });
+    await expect(supportCoupon.connect(alice).buyCampaignCoupon(1n, bob.address, inactTarget.attestation, inactTarget.signature)).to.be.revertedWithCustomError(supportCoupon, "MemberNotActive");
+    await membershipRegistry.connect(adminMultisig).setMemberActiveState(bob.address, true);
+
+    // Attestation checks: wrong buyer, amount out of bounds, expired deadline, targetHash mismatch, bad signature
+    const wrongBuyer = await signCustom({ buyer: bob.address });
+    await expect(supportCoupon.connect(alice).buyCampaignCoupon(1n, ethers.ZeroAddress, wrongBuyer.attestation, wrongBuyer.signature)).to.be.revertedWithCustomError(supportCoupon, "InvalidSignature");
+    const lowAmt = await signCustom({ fiatAmountEur: 1n * 10n ** 18n });
+    await expect(supportCoupon.connect(alice).buyCampaignCoupon(1n, ethers.ZeroAddress, lowAmt.attestation, lowAmt.signature)).to.be.revertedWithCustomError(supportCoupon, "CouponAmountOutOfBounds");
+    const latest = await ethers.provider.getBlock("latest");
+    const expired = await signCustom({ deadline: BigInt(latest!.timestamp) - 1n });
+    await expect(supportCoupon.connect(alice).buyCampaignCoupon(1n, ethers.ZeroAddress, expired.attestation, expired.signature)).to.be.revertedWithCustomError(supportCoupon, "DeadlineExpired");
+    const wrongTargetHash = await signCustom({ optionalBoostTarget: bob.address });
+    await expect(supportCoupon.connect(alice).buyCampaignCoupon(1n, ethers.ZeroAddress, wrongTargetHash.attestation, wrongTargetHash.signature)).to.be.revertedWithCustomError(supportCoupon, "InvalidSignature");
+    const wrongSigner = await signCouponPaymentAttestation(ethers, await supportCoupon.getAddress(), alice, {
+      buyer: alice.address,
+      fiatAmountEur: 20n * 10n ** 18n,
+      paymentRef: ethers.keccak256(ethers.toUtf8Bytes("bad-sig")),
+      seriesId: 1n,
+      optionalBoostTarget: ethers.ZeroAddress,
+      deadline: BigInt(latest!.timestamp) + 3600n,
+      nonce: nextNonce(),
+    });
+    await expect(supportCoupon.connect(alice).buyCampaignCoupon(1n, ethers.ZeroAddress, wrongSigner.attestation, wrongSigner.signature)).to.be.revertedWithCustomError(supportCoupon, "InvalidSignature");
+
+    // Successful purchase -> getCoupon view, replay paymentRef, replay nonce
+    const fixedRef = ethers.keccak256(ethers.toUtf8Bytes("fixed-replay-ref"));
+    const fixedNonce = nextNonce();
+    const ok = await signCustom({ fiatAmountEur: 60n * 10n ** 18n, paymentRef: fixedRef, nonce: fixedNonce });
+    const okTx = await supportCoupon.connect(alice).buyCampaignCoupon(1n, ethers.ZeroAddress, ok.attestation, ok.signature);
+    const okRcpt = await okTx.wait();
+    const purchasedEv = okRcpt!.logs
+      .map((l) => {
+        try {
+          return supportCoupon.interface.parseLog(l);
+        } catch {
+          return null;
+        }
+      })
+      .find((e) => e?.name === "CampaignCouponPurchased");
+    const couponRec = await supportCoupon.getCoupon(purchasedEv!.args.couponId as string);
+    expect(couponRec.buyer).to.equal(alice.address);
+
+    const replayRef = await signCustom({ paymentRef: fixedRef });
+    await expect(supportCoupon.connect(alice).buyCampaignCoupon(1n, ethers.ZeroAddress, replayRef.attestation, replayRef.signature)).to.be.revertedWithCustomError(supportCoupon, "CouponPaymentAlreadyProcessed");
+    const replayNonce = await signCustom({ nonce: fixedNonce });
+    await expect(supportCoupon.connect(alice).buyCampaignCoupon(1n, ethers.ZeroAddress, replayNonce.attestation, replayNonce.signature)).to.be.revertedWithCustomError(supportCoupon, "NonceAlreadyUsed");
+
+    // Buyer cap exceeded (60 + 50 > 100 EUR) & campaign cap exceeded (60 + 100 > 150 EUR)
+    const overBuyer = await signCustom({ fiatAmountEur: 50n * 10n ** 18n });
+    await expect(supportCoupon.connect(alice).buyCampaignCoupon(1n, ethers.ZeroAddress, overBuyer.attestation, overBuyer.signature)).to.be.revertedWithCustomError(supportCoupon, "CouponCapReached");
+    const overCampaign = await signCustom({ buyer: bob.address, fiatAmountEur: 100n * 10n ** 18n });
+    await expect(supportCoupon.connect(bob).buyCampaignCoupon(1n, ethers.ZeroAddress, overCampaign.attestation, overCampaign.signature)).to.be.revertedWithCustomError(supportCoupon, "CouponCapReached");
+
+    // Oracle guards: deviation exceeded, answer <= 0, stale price
+    await oracle.setPrice(40_000_000n); // +60% > 20% max deviation
+    const devBuy = await signCustom({ buyer: bob.address, fiatAmountEur: 20n * 10n ** 18n });
+    await expect(supportCoupon.connect(bob).buyCampaignCoupon(1n, ethers.ZeroAddress, devBuy.attestation, devBuy.signature)).to.be.revertedWithCustomError(supportCoupon, "InvalidOraclePrice");
+    await oracle.setPrice(0n);
+    await expect(supportCoupon.connect(bob).buyCampaignCoupon(1n, ethers.ZeroAddress, devBuy.attestation, devBuy.signature)).to.be.revertedWithCustomError(supportCoupon, "InvalidOraclePrice");
+    await oracle.setPriceWithTimestamp(25_000_000n, BigInt(latest!.timestamp) - 7200n);
+    await expect(supportCoupon.connect(bob).buyCampaignCoupon(1n, ethers.ZeroAddress, devBuy.attestation, devBuy.signature)).to.be.revertedWithCustomError(supportCoupon, "StaleOraclePrice");
+    await oracle.setPrice(25_000_000n);
+
+    // Unsupported subdivision on buyer territory blocks new purchase
+    await membershipRegistry.connect(adminMultisig).setSubdivisionSupport("0x4652", "0x313100", "0x373500", false);
+    await expect(supportCoupon.connect(bob).buyCampaignCoupon(1n, ethers.ZeroAddress, devBuy.attestation, devBuy.signature)).to.be.revertedWithCustomError(supportCoupon, "UnsupportedSubdivision");
+    await membershipRegistry.connect(adminMultisig).setSubdivisionSupport("0x4652", "0x313100", "0x373500", true);
+
+    // Closed campaign blocks coupons (CampaignCouponsNotOpen) & missing couponId revert on correctCouponImpact
+    await expect(supportCoupon.connect(adminMultisig).correctCouponImpact(ethers.keccak256(ethers.toUtf8Bytes("missing")), true)).to.be.revertedWithCustomError(supportCoupon, "CouponProjectNotFound");
+    await campaignManager.connect(carol).closeCampaign(1n);
+    await expect(supportCoupon.connect(bob).buyCampaignCoupon(1n, ethers.ZeroAddress, devBuy.attestation, devBuy.signature)).to.be.revertedWithCustomError(supportCoupon, "CampaignCouponsNotOpen");
+    void networkHelpers;
+  });
   });
 });

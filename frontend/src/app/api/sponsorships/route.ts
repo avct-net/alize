@@ -53,6 +53,7 @@ export async function GET(request: NextRequest) {
       memberAddress: member,
       walletAddress: null,
       isMemberActive: true,
+      mySponsor: null,
       balances: {
         accountAlze: 0,
         vaultUnlockedAlze: 0,
@@ -88,6 +89,7 @@ export async function GET(request: NextRequest) {
       walletRes,
       registryWalletRes,
       isActiveRes,
+      mySponsorRes,
       minSoutienRes,
       lockPeriodRes,
       bonusRes,
@@ -124,6 +126,14 @@ export async function GET(request: NextRequest) {
           address: CONTRACT_ADDRESSES.MembershipRegistry,
           abi: MEMBERSHIP_REGISTRY_ABI,
           functionName: "isActive",
+          args: [member],
+        })
+        .catch(() => undefined),
+      client
+        .readContract({
+          address: CONTRACT_ADDRESSES.MembershipRegistry,
+          abi: MEMBERSHIP_REGISTRY_ABI,
+          functionName: "sponsorOf",
           args: [member],
         })
         .catch(() => undefined),
@@ -346,11 +356,21 @@ export async function GET(request: NextRequest) {
     const vaultUnlockedAlze = weiToNum(vaultUnlockedRaw);
     const vaultLockedAlze = weiToNum(vaultLockedRaw);
 
+    const mySponsor: Address | null =
+      mySponsorRes && mySponsorRes.toLowerCase() !== zeroAddress.toLowerCase()
+        ? getAddress(mySponsorRes)
+        : null;
+    const mySponsorName = mySponsor
+      ? actorsByAddr.get(mySponsor.toLowerCase())?.name
+      : undefined;
+
     const response: MemberSponsorshipsResponse = {
       onChain: true,
       memberAddress: member,
       walletAddress,
       isMemberActive: Boolean(isActiveRes ?? false),
+      mySponsor,
+      mySponsorName,
       balances: {
         accountAlze,
         vaultUnlockedAlze,
