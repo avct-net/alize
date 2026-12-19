@@ -19,9 +19,11 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  ChevronUp,
   ImageUp,
   PencilLine,
   Sparkles,
+  Star,
   Trash2,
 } from "lucide-react-native";
 import { AlizeImage } from "../../../src/components/AlizeImage";
@@ -37,8 +39,12 @@ import {
 } from "../../../src/lib/api";
 import { resolveRegionCode } from "../../../src/lib/geo";
 import {
-  evaluateNewsQuality,
+  evaluateEditorialQuality,
+  getNewsGallery,
+  MAX_NEWS_CONTENT_LENGTH,
+  MAX_NEWS_IMAGES,
   NEWS_TYPE_VALUES,
+  type NewsImageItem,
   type NewsItem,
   type NewsType,
 } from "../../../src/lib/newsTypes";
@@ -60,9 +66,14 @@ export default function EcosystemNewsCreateScreen() {
   const [startDate, setStartDate] = useState(todayIso);
   const [endDate, setEndDate] = useState("");
   const [summary, setSummary] = useState("");
-  const [imageUrl, setImageUrl] = useState("");
-  const [localPreview, setLocalPreview] = useState<string | null>(null);
+  const [content, setContent] = useState("");
+  const [images, setImages] = useState<NewsImageItem[]>([]);
   const [uploadingImage, setUploadingImage] = useState(false);
+
+  const [practicalOpen, setPracticalOpen] = useState(false);
+  const [venueAddress, setVenueAddress] = useState("");
+  const [openingHours, setOpeningHours] = useState("");
+  const [admission, setAdmission] = useState("");
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -90,11 +101,18 @@ export default function EcosystemNewsCreateScreen() {
 
   if (!membership) return null;
 
-  const quality = evaluateNewsQuality({
+  const editorial = evaluateEditorialQuality({
     summary,
-    imageUrl: imageUrl || undefined,
+    content,
+    images,
     startDate,
     endDate: endDate || undefined,
+    practicalInfo: {
+      venueAddress,
+      openingHours,
+      admission,
+    },
+    needsReview: true,
   });
 
   const resetForm = () => {
@@ -104,12 +122,22 @@ export default function EcosystemNewsCreateScreen() {
     setStartDate(todayIso);
     setEndDate("");
     setSummary("");
-    setImageUrl("");
-    setLocalPreview(null);
+    setContent("");
+    setImages([]);
+    setVenueAddress("");
+    setOpeningHours("");
+    setAdmission("");
+    setPracticalOpen(false);
   };
 
   const handlePickImage = async () => {
     setError(null);
+    if (images.length >= MAX_NEWS_IMAGES) {
+      setError(
+        t("dapp.home.news.maxImagesReached", { max: MAX_NEWS_IMAGES }),
+      );
+      return;
+    }
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
       setError(t("dapp.home.news.uploadError"));
@@ -126,7 +154,6 @@ export default function EcosystemNewsCreateScreen() {
 
     if (res.canceled || !res.assets?.[0]) return;
     const asset = res.assets[0];
-    setLocalPreview(asset.uri);
     setUploadingImage(true);
     try {
       const uploaded = await uploadNewsImage({
@@ -135,15 +162,35 @@ export default function EcosystemNewsCreateScreen() {
         fileName: asset.fileName ?? `news-${Date.now()}.jpg`,
         base64: asset.base64,
       });
-      setImageUrl(uploaded.url);
+      setImages((prev) =>
+        [...prev, { url: uploaded.url, caption: "" }].slice(0, MAX_NEWS_IMAGES),
+      );
     } catch (err) {
-      setLocalPreview(null);
       setError(
         err instanceof Error ? err.message : t("dapp.home.news.uploadError"),
       );
     } finally {
       setUploadingImage(false);
     }
+  };
+
+  const handleSetCover = (idx: number) => {
+    if (idx === 0) return;
+    setImages((prev) => {
+      const next = [...prev];
+      const [chosen] = next.splice(idx, 1);
+      return [chosen, ...next];
+    });
+  };
+
+  const handleRemoveImage = (idx: number) => {
+    setImages((prev) => prev.filter((_, i) => i !== idx));
+  };
+
+  const handleCaptionChange = (idx: number, caption: string) => {
+    setImages((prev) =>
+      prev.map((img, i) => (i === idx ? { ...img, caption } : img)),
+    );
   };
 
   const handleSubmit = async () => {
@@ -180,6 +227,20 @@ export default function EcosystemNewsCreateScreen() {
 
     setSubmitting(true);
     try {
+      const sanitizedImages = images.map((img) => ({
+        url: img.url,
+        caption: img.caption?.trim() || undefined,
+        alt: img.alt?.trim() || trimmedTitle,
+      }));
+      const practicalInfo =
+        venueAddress.trim() || openingHours.trim() || admission.trim()
+          ? {
+              venueAddress: venueAddress.trim() || undefined,
+              openingHours: openingHours.trim() || undefined,
+              admission: admission.trim() || undefined,
+            }
+          : undefined;
+
       if (editingId) {
         await reviseNewsItem({
           id: editingId,
@@ -189,7 +250,10 @@ export default function EcosystemNewsCreateScreen() {
           startDate: startDate.trim(),
           endDate: endDate.trim() || undefined,
           summary: trimmedSummary,
-          imageUrl: imageUrl || undefined,
+          content: content.trim(),
+          imageUrl: sanitizedImages[0]?.url,
+          images: sanitizedImages,
+          practicalInfo: practicalInfo ?? null,
         });
         setFeedback(t("dapp.home.news.updatedSuccess"));
       } else {
@@ -205,7 +269,10 @@ export default function EcosystemNewsCreateScreen() {
           startDate: startDate.trim(),
           endDate: endDate.trim() || undefined,
           summary: trimmedSummary,
-          imageUrl: imageUrl || undefined,
+          content: content.trim() || undefined,
+          imageUrl: sanitizedImages[0]?.url,
+          images: sanitizedImages,
+          practicalInfo,
           authorAddress: membership.memberAddress,
           authorName: membership.name,
           authorSigle: membership.sigle || undefined,
@@ -216,34 +283,32 @@ export default function EcosystemNewsCreateScreen() {
           departmentCode: membership.location.departmentCode || undefined,
         });
 
-        if (result.ircCredited) {
-          recordActivity({
-            id: `news-publish-${result.item.id}`,
-            title: t("dapp.home.news.publishedActivityTitle", {
-              title: result.item.title,
-            }),
-            venueName: result.item.authorName,
-            actionKind: "NEWS_PUBLISH",
-            serviceId: 3,
-            locationLabel: result.item.locationLabel,
-            mode: result.onChainRecorded ? "onchain" : "poc_simulated",
-            txHash: result.onChainTxHash,
-            ircDelta: result.ircDelta,
-            newsId: result.item.id,
-            timestamp: result.item.createdAt,
-          });
-        }
+        recordActivity({
+          id: `news-publish-${result.item.id}`,
+          title: t("dapp.home.news.publishedActivityTitle", {
+            title: result.item.title,
+          }),
+          venueName: result.item.authorName,
+          actionKind: "NEWS_PUBLISH",
+          serviceId: 3,
+          locationLabel: result.item.locationLabel,
+          mode: result.onChainRecorded ? "onchain" : "poc_simulated",
+          txHash: result.onChainTxHash,
+          newsId: result.item.id,
+          timestamp: result.item.createdAt,
+        });
 
+        const multStr = result.editorialMultiplier.toFixed(2).replace(".", ",");
         setFeedback(
           result.onChainRecorded
-            ? t("dapp.home.news.createdSuccessOnChain", {
-                delta: result.ircDelta.toFixed(1),
+            ? t("dapp.home.news.createdSuccessLatentOnChain", {
+                mult: multStr,
+                pct: result.editorialQualityPercent,
               })
-            : result.ircCredited
-              ? t("dapp.home.news.createdSuccessWithIrc", {
-                  delta: result.ircDelta.toFixed(1),
-                })
-              : t("dapp.home.news.createdSuccess"),
+            : t("dapp.home.news.createdSuccessLatent", {
+                mult: multStr,
+                pct: result.editorialQualityPercent,
+              }),
         );
       }
 
@@ -270,8 +335,12 @@ export default function EcosystemNewsCreateScreen() {
     setStartDate(item.startDate);
     setEndDate(item.endDate ?? "");
     setSummary(item.summary);
-    setImageUrl(item.imageUrl ?? "");
-    setLocalPreview(null);
+    setContent(item.content ?? "");
+    setImages(getNewsGallery(item));
+    setVenueAddress(item.practicalInfo?.venueAddress ?? "");
+    setOpeningHours(item.practicalInfo?.openingHours ?? "");
+    setAdmission(item.practicalInfo?.admission ?? "");
+    setPracticalOpen(Boolean(item.practicalInfo));
     setError(null);
     setFeedback(null);
   };
@@ -300,7 +369,7 @@ export default function EcosystemNewsCreateScreen() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          {/* Quality / IRC preview */}
+          {/* Latent editorial multiplier preview (anti-farming) */}
           <View
             style={[
               styles.ircBox,
@@ -310,55 +379,52 @@ export default function EcosystemNewsCreateScreen() {
             <View style={styles.ircHeader}>
               <Sparkles size={15} color={colors.accent} />
               <Text style={[styles.ircTitle, { color: colors.text }]}>
-                {t("dapp.home.news.ircPreviewTitle")}
+                {t("dapp.home.news.latentMultiplierPreviewTitle")}
               </Text>
               <Text style={[styles.ircValue, { color: colors.accent }]}>
-                +{quality.ircDelta.toFixed(1)} %
+                {editorial.qualityPercent}%
               </Text>
             </View>
+            <Text style={[styles.critChip, { color: colors.textMuted }]}>
+              {t("dapp.home.news.latentMultiplierPreviewDesc")}
+            </Text>
             <View style={styles.criteriaRow}>
-              <Text style={[styles.critChip, { color: "#059669" }]}>
-                ✓ {t("dapp.home.news.ircCriterionBase")}
-              </Text>
-              <Text
-                style={[
-                  styles.critChip,
-                  {
-                    color: quality.checks.hasImage
-                      ? "#059669"
-                      : colors.textMuted,
-                  },
-                ]}
-              >
-                {quality.checks.hasImage ? "✓" : "○"}{" "}
-                {t("dapp.home.news.ircCriterionImage")}
-              </Text>
-              <Text
-                style={[
-                  styles.critChip,
-                  {
-                    color: quality.checks.wellCalibratedSummary
-                      ? "#059669"
-                      : colors.textMuted,
-                  },
-                ]}
-              >
-                {quality.checks.wellCalibratedSummary ? "✓" : "○"}{" "}
-                {t("dapp.home.news.ircCriterionSummary")}
-              </Text>
-              <Text
-                style={[
-                  styles.critChip,
-                  {
-                    color: quality.checks.hasDateRange
-                      ? "#059669"
-                      : colors.textMuted,
-                  },
-                ]}
-              >
-                {quality.checks.hasDateRange ? "✓" : "○"}{" "}
-                {t("dapp.home.news.ircCriterionDates")}
-              </Text>
+              {[
+                {
+                  ok: editorial.checks.hasImage,
+                  label: t("dapp.home.news.ircCriterionImage"),
+                },
+                {
+                  ok: editorial.checks.hasCarousel,
+                  label: t("dapp.home.news.ircCriterionCarousel"),
+                },
+                {
+                  ok: editorial.checks.wellCalibratedSummary,
+                  label: t("dapp.home.news.ircCriterionSummary"),
+                },
+                {
+                  ok: editorial.checks.hasLongContent,
+                  label: t("dapp.home.news.ircCriterionLongContent"),
+                },
+                {
+                  ok: editorial.checks.hasDateRange,
+                  label: t("dapp.home.news.ircCriterionDates"),
+                },
+                {
+                  ok: editorial.checks.hasPracticalInfo,
+                  label: t("dapp.home.news.ircCriterionPractical"),
+                },
+              ].map((c) => (
+                <Text
+                  key={c.label}
+                  style={[
+                    styles.critChip,
+                    { color: c.ok ? "#059669" : colors.textMuted },
+                  ]}
+                >
+                  {c.ok ? "✓" : "○"} {c.label}
+                </Text>
+              ))}
             </View>
           </View>
 
@@ -467,41 +533,97 @@ export default function EcosystemNewsCreateScreen() {
             />
           </View>
 
-          {/* Image uploader */}
+          {/* Long editorial text */}
           <View style={styles.field}>
             <Text style={[styles.label, { color: colors.text }]}>
-              {t("dapp.home.news.fieldImage")}
+              {t("dapp.home.news.fieldContent")} ({content.trim().length}/
+              {MAX_NEWS_CONTENT_LENGTH})
             </Text>
-            {localPreview || imageUrl ? (
+            <TextInput
+              value={content}
+              onChangeText={setContent}
+              maxLength={MAX_NEWS_CONTENT_LENGTH}
+              multiline
+              numberOfLines={6}
+              textAlignVertical="top"
+              placeholder={t("dapp.home.news.fieldContentPlaceholder")}
+              placeholderTextColor={colors.textMuted}
+              style={[
+                styles.textarea,
+                {
+                  minHeight: 130,
+                  backgroundColor: colors.card,
+                  borderColor: colors.border,
+                  color: colors.text,
+                },
+              ]}
+            />
+          </View>
+
+          {/* Multi-image Gallery / Carousel uploader */}
+          <View style={styles.field}>
+            <Text style={[styles.label, { color: colors.text }]}>
+              {t("dapp.home.news.fieldGallery")} ({images.length}/
+              {MAX_NEWS_IMAGES})
+            </Text>
+
+            {images.map((img, idx) => (
               <View
+                key={`${img.url}-${idx}`}
                 style={[
                   styles.imgPreviewCard,
                   { backgroundColor: colors.card, borderColor: colors.border },
                 ]}
               >
-                <AlizeImage
-                  uri={localPreview || imageUrl}
-                  style={styles.imgPreview}
-                />
-                <View style={styles.imgActions}>
-                  <Pressable
-                    disabled={uploadingImage}
-                    onPress={handlePickImage}
+                <AlizeImage uri={img.url} style={styles.imgPreview} />
+                <View style={{ paddingHorizontal: 10, paddingTop: 8 }}>
+                  <TextInput
+                    value={img.caption ?? ""}
+                    onChangeText={(txt) => handleCaptionChange(idx, txt)}
+                    maxLength={180}
+                    placeholder={t("dapp.home.news.captionPlaceholder")}
+                    placeholderTextColor={colors.textMuted}
                     style={[
-                      styles.smallBtn,
-                      { backgroundColor: colors.cardMuted },
+                      styles.input,
+                      {
+                        backgroundColor: colors.cardMuted,
+                        borderColor: colors.border,
+                        color: colors.text,
+                        paddingVertical: 8,
+                        fontSize: 12.5,
+                      },
                     ]}
-                  >
-                    <Text style={[styles.smallBtnText, { color: colors.text }]}>
-                      {t("dapp.home.news.changeImage")}
+                  />
+                </View>
+                <View style={styles.imgActions}>
+                  {idx === 0 ? (
+                    <Text
+                      style={[
+                        styles.smallBtnText,
+                        { color: colors.accent, paddingHorizontal: 6 },
+                      ]}
+                    >
+                      ★ {t("dapp.home.news.coverBadge")}
                     </Text>
-                  </Pressable>
+                  ) : (
+                    <Pressable
+                      onPress={() => handleSetCover(idx)}
+                      style={[
+                        styles.smallBtn,
+                        { backgroundColor: colors.cardMuted },
+                      ]}
+                    >
+                      <Star size={12} color={colors.accent} />
+                      <Text
+                        style={[styles.smallBtnText, { color: colors.accent }]}
+                      >
+                        {t("dapp.home.news.setAsCover")}
+                      </Text>
+                    </Pressable>
+                  )}
                   <Pressable
                     disabled={uploadingImage}
-                    onPress={() => {
-                      setImageUrl("");
-                      setLocalPreview(null);
-                    }}
+                    onPress={() => handleRemoveImage(idx)}
                     style={[
                       styles.smallBtn,
                       { backgroundColor: colors.dangerBg },
@@ -519,7 +641,9 @@ export default function EcosystemNewsCreateScreen() {
                   </Pressable>
                 </View>
               </View>
-            ) : (
+            ))}
+
+            {images.length < MAX_NEWS_IMAGES ? (
               <Pressable
                 disabled={uploadingImage}
                 onPress={handlePickImage}
@@ -541,10 +665,86 @@ export default function EcosystemNewsCreateScreen() {
                 >
                   {uploadingImage
                     ? t("dapp.home.news.uploadingImage")
-                    : t("dapp.home.news.uploadImageCta")}
+                    : images.length === 0
+                      ? t("dapp.home.news.uploadGalleryCta")
+                      : t("dapp.home.news.addMoreImagesCta")}
                 </Text>
               </Pressable>
-            )}
+            ) : null}
+          </View>
+
+          {/* Optional Practical Info */}
+          <View
+            style={[
+              styles.imgPreviewCard,
+              { backgroundColor: colors.card, borderColor: colors.border },
+            ]}
+          >
+            <Pressable
+              onPress={() => setPracticalOpen((p) => !p)}
+              style={[
+                styles.selector,
+                { borderWidth: 0, backgroundColor: "transparent" },
+              ]}
+            >
+              <Text style={[styles.label, { color: colors.text }]}>
+                {t("dapp.home.news.practicalInfoToggle")}
+              </Text>
+              {practicalOpen ? (
+                <ChevronUp size={17} color={colors.textMuted} />
+              ) : (
+                <ChevronDown size={17} color={colors.textMuted} />
+              )}
+            </Pressable>
+            {practicalOpen ? (
+              <View style={{ padding: 12, paddingTop: 0, gap: 10 }}>
+                <TextInput
+                  value={venueAddress}
+                  onChangeText={setVenueAddress}
+                  maxLength={200}
+                  placeholder={t("dapp.newsDetail.addressLabel")}
+                  placeholderTextColor={colors.textMuted}
+                  style={[
+                    styles.input,
+                    {
+                      backgroundColor: colors.cardMuted,
+                      borderColor: colors.border,
+                      color: colors.text,
+                    },
+                  ]}
+                />
+                <TextInput
+                  value={openingHours}
+                  onChangeText={setOpeningHours}
+                  maxLength={180}
+                  placeholder={t("dapp.newsDetail.hoursLabel")}
+                  placeholderTextColor={colors.textMuted}
+                  style={[
+                    styles.input,
+                    {
+                      backgroundColor: colors.cardMuted,
+                      borderColor: colors.border,
+                      color: colors.text,
+                    },
+                  ]}
+                />
+                <TextInput
+                  value={admission}
+                  onChangeText={setAdmission}
+                  maxLength={180}
+                  placeholder={t("dapp.newsDetail.admissionLabel")}
+                  placeholderTextColor={colors.textMuted}
+                  style={[
+                    styles.input,
+                    {
+                      backgroundColor: colors.cardMuted,
+                      borderColor: colors.border,
+                      color: colors.text,
+                    },
+                  ]}
+                />
+              </View>
+            ) : null}
           </View>
 
           {error ? (

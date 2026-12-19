@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
+  Bookmark,
   ChevronRight,
   HeartHandshake,
   Newspaper,
@@ -33,7 +34,7 @@ export default function AccountIndexScreen() {
   const { t } = useI18n();
   const { colors, isDark } = useTheme();
   const { session, membership } = useAuth();
-  const { icePercent, scannedActivities } = useDAppData();
+  const { icePercent, scannedActivities, favoriteNews } = useDAppData();
 
   if (!session || !membership) return null;
 
@@ -50,6 +51,14 @@ export default function AccountIndexScreen() {
         scannedActivities.length > 0
           ? String(scannedActivities.length + 1)
           : undefined,
+    },
+    {
+      key: "favorites",
+      href: "/(tabs)/account/favorites" as const,
+      icon: Bookmark,
+      title: t("dapp.account.menu.favoritesTitle"),
+      subtitle: t("dapp.account.menu.favoritesSubtitle"),
+      badge: favoriteNews.length > 0 ? String(favoriteNews.length) : undefined,
     },
     {
       key: "sponsorship",

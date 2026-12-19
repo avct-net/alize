@@ -245,6 +245,39 @@ export async function deployAndSeedAlizeFixture(connection: NetworkConnection) {
   );
   await supportCoupon.waitForDeployment();
 
+  const rawDaoGovernor = process.env.DAO_TIMELOCK?.trim();
+  const daoGovernor =
+    rawDaoGovernor && ethers.isAddress(rawDaoGovernor)
+      ? ethers.getAddress(rawDaoGovernor)
+      : adminMultisig;
+  const editorialImpact = await ethers.deployContract(
+    "EditorialImpactIndex",
+    [adminMultisig, daoGovernor, foundationPaymentSigner],
+    deployer,
+  );
+  await editorialImpact.waitForDeployment();
+
+  const generosityIndex = await ethers.deployContract(
+    "GenerosityIndex",
+    [adminMultisig, daoGovernor],
+    deployer,
+  );
+  await generosityIndex.waitForDeployment();
+
+  const campaignImpactModule = await ethers.deployContract(
+    "CampaignImpactModule",
+    [await resilienceIndex.getAddress(), adminMultisig],
+    deployer,
+  );
+  await campaignImpactModule.waitForDeployment();
+
+  const geographyRegistry = await ethers.deployContract(
+    "GeographyRegistry",
+    [adminMultisig, daoGovernor],
+    deployer,
+  );
+  await geographyRegistry.waitForDeployment();
+
   // --- Câblage des rôles et configuration initiale ---
   const ISSUER_ROLE = ethers.keccak256(ethers.toUtf8Bytes("ISSUER_ROLE"));
   const REGISTRY_ROLE = ethers.keccak256(ethers.toUtf8Bytes("REGISTRY_ROLE"));
@@ -277,20 +310,33 @@ export async function deployAndSeedAlizeFixture(connection: NetworkConnection) {
   const cpnAddr = await supportCoupon.getAddress();
   const treAddr = await treasury.getAddress();
   const riAddr = await resilienceIndex.getAddress();
+  const eiAddr = await editorialImpact.getAddress();
+  const giAddr = await generosityIndex.getAddress();
+  const cimAddr = await campaignImpactModule.getAddress();
+  const geoAddr = await geographyRegistry.getAddress();
 
   const cardBaseURI = process.env.CARD_BASE_URI?.trim() || "https://alizechain.org/api/metadata/cards/";
+  await (await membershipRegistry.connect(adminSigner).setGeographyRegistry(geoAddr)).wait();
+  await (await geographyRegistry.connect(adminSigner).grantRole(REGISTRY_ROLE, regAddr)).wait();
   await (await membershipCard.connect(adminSigner).setRegistry(regAddr)).wait();
   await (await membershipCard.connect(adminSigner).setBaseURI(cardBaseURI)).wait();
   await (await membershipCard.connect(adminSigner).grantRole(ISSUER_ROLE, regAddr)).wait();
   await (await walletFactory.connect(adminSigner).grantRole(REGISTRY_ROLE, regAddr)).wait();
   await (await walletFactory.connect(adminSigner).setSpenderWhitelisted(stkAddr, true)).wait();
   await (await resilienceIndex.connect(adminSigner).setCampaignManager(cmAddr)).wait();
+  await (await resilienceIndex.connect(adminSigner).setGenerosityIndex(giAddr)).wait();
+  await (await resilienceIndex.connect(adminSigner).setCampaignImpactModule(cimAddr)).wait();
+  await (await generosityIndex.connect(adminSigner).grantRole(RECORDER_ROLE, riAddr)).wait();
+  await (await resilienceIndex.connect(adminSigner).grantRole(RECORDER_ROLE, cimAddr)).wait();
   await (await resilienceIndex.connect(adminSigner).grantRole(RECORDER_ROLE, regAddr)).wait();
   await (await resilienceIndex.connect(adminSigner).grantRole(RECORDER_ROLE, stkAddr)).wait();
   await (await resilienceIndex.connect(adminSigner).grantRole(RECORDER_ROLE, avAddr)).wait();
   await (await resilienceIndex.connect(adminSigner).grantRole(RECORDER_ROLE, cpnAddr)).wait();
   await (await resilienceIndex.connect(adminSigner).grantRole(CAMPAIGN_ROLE, cmAddr)).wait();
+  await (await actionValidator.connect(adminSigner).setEditorialImpactIndex(eiAddr)).wait();
+  await (await editorialImpact.connect(adminSigner).grantRole(RECORDER_ROLE, avAddr)).wait();
   await (await campaignManager.connect(adminSigner).grantRole(RECORDER_ROLE, riAddr)).wait();
+  await (await campaignManager.connect(adminSigner).grantRole(RECORDER_ROLE, cimAddr)).wait();
   await (await campaignManager.connect(adminSigner).grantRole(COUPON_ROLE, cpnAddr)).wait();
   await (await treasury.connect(adminSigner).grantRole(REGISTRY_ROLE, regAddr)).wait();
   await (await treasury.connect(adminSigner).grantRole(COUPON_ROLE, cpnAddr)).wait();
@@ -1035,6 +1081,10 @@ export async function deployAndSeedAlizeFixture(connection: NetworkConnection) {
       ActionValidator: avAddr,
       CampaignManager: cmAddr,
       SupportCoupon: cpnAddr,
+      EditorialImpactIndex: eiAddr,
+      GenerosityIndex: giAddr,
+      CampaignImpactModule: cimAddr,
+      GeographyRegistry: geoAddr,
     },
     genesisCampaignId: "1",
     initialCouponSeriesId: "1",

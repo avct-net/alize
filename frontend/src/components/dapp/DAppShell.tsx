@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import {
   BellRing,
+  Bookmark,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -66,7 +67,11 @@ import {
   getMemberTypeMeta,
   requiresFoundationValidation,
 } from "@/lib/memberTypes";
-import { evaluateNewsQuality, type NewsItem } from "@/lib/newsTypes";
+import { type NewsItem } from "@/lib/newsTypes";
+import {
+  FAVORITES_CHANGED_EVENT,
+  loadFavoriteNews,
+} from "@/lib/newsFavorites";
 import {
   AccountSubView,
   type AccountDetailSection,
@@ -171,6 +176,29 @@ export function DAppShell({
   const [signingDynamicQr, setSigningDynamicQr] = useState(false);
 
   const [activeTab, setActiveTab] = useState<DAppTab>("home");
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const tabParam = params.get("tab");
+    if (
+      tabParam === "home" ||
+      tabParam === "ecosystem" ||
+      tabParam === "qr" ||
+      tabParam === "activity" ||
+      tabParam === "account"
+    ) {
+      setActiveTab(tabParam);
+      if (tabParam === "home") setHomeView("main");
+      if (tabParam === "ecosystem") setEcosystemSection("main");
+      if (tabParam === "account") setAccountView("main");
+      params.delete("tab");
+      const nextUrl = params.toString()
+        ? `${window.location.pathname}?${params.toString()}`
+        : window.location.pathname;
+      window.history.replaceState({}, "", nextUrl);
+    }
+  }, []);
   const [homeView, setHomeView] = useState<
     "main" | "validate-members" | "create-news" | "moderate-news"
   >("main");
@@ -185,7 +213,21 @@ export function DAppShell({
   const [onHoldNewsCount, setOnHoldNewsCount] = useState(0);
   const [myOnHoldNewsCount, setMyOnHoldNewsCount] = useState(0);
   const [myPublishedNews, setMyPublishedNews] = useState<NewsItem[]>([]);
+  const [favoriteNewsCount, setFavoriteNewsCount] = useState(0);
   const [newsRefreshSignal, setNewsRefreshSignal] = useState(0);
+
+  useEffect(() => {
+    const syncFavCount = () => {
+      setFavoriteNewsCount(loadFavoriteNews(membership.memberAddress).length);
+    };
+    syncFavCount();
+    window.addEventListener(FAVORITES_CHANGED_EVENT, syncFavCount);
+    window.addEventListener("storage", syncFavCount);
+    return () => {
+      window.removeEventListener(FAVORITES_CHANGED_EVENT, syncFavCount);
+      window.removeEventListener("storage", syncFavCount);
+    };
+  }, [membership.memberAddress, activeTab, accountView]);
   const [memberServerActive, setMemberServerActive] = useState<boolean | null>(
     null,
   );
@@ -446,19 +488,11 @@ export function DAppShell({
     return sum + (item.actionKind === "NEWS_SHARE" ? 1.2 : 1.5);
   }, 0);
 
-  // Live PoC IRC credit for active published news (avoiding double-count when already recorded on-chain)
+  // Anti-editorial-farming: publication alone does not add local IRC credit
+  // (editorial quality acts as a latent multiplier unlocked on verified scans & shares).
   const publishedNewsIrcDelta = myPublishedNews.reduce((sum, item) => {
-    if (item.onChainRecorded || item.ircCredited === false) return sum;
-    const delta =
-      typeof item.ircDelta === "number"
-        ? item.ircDelta
-        : evaluateNewsQuality({
-            summary: item.summary,
-            imageUrl: item.imageUrl,
-            startDate: item.startDate,
-            endDate: item.endDate,
-          }).ircDelta;
-    return sum + delta;
+    if (item.onChainRecorded || !item.ircCredited || !item.ircDelta) return sum;
+    return sum + item.ircDelta;
   }, 0);
 
   const ircBase = ircRaw ? Number(ircRaw) / 100 : 50.0;
@@ -964,6 +998,16 @@ export function DAppShell({
                         : undefined,
                   },
                   {
+                    key: "favorites" as const,
+                    icon: Bookmark,
+                    title: t("dapp.account.menu.favoritesTitle"),
+                    subtitle: t("dapp.account.menu.favoritesSubtitle"),
+                    badge:
+                      favoriteNewsCount > 0
+                        ? String(favoriteNewsCount)
+                        : undefined,
+                  },
+                  {
                     key: "sponsorship" as const,
                     icon: HeartHandshake,
                     title: t("dapp.account.menu.sponsorshipTitle"),
@@ -1033,9 +1077,10 @@ export function DAppShell({
           </div>
         )}
 
-        {/* ACCOUNT DETAIL SUB-VIEWS (Activité, Parrainage, Indice ICE, Coffre Alize) */}
+        {/* ACCOUNT DETAIL SUB-VIEWS (Activité, Favoris, Parrainage, Indice ICE, Coffre Alize) */}
         {activeTab === "account" &&
           (accountView === "activity" ||
+            accountView === "favorites" ||
             accountView === "sponsorship" ||
             accountView === "ice" ||
             accountView === "vault") && (
@@ -1773,6 +1818,11 @@ export function DAppShell({
             scannedActivities={scannedActivities}
             onActionRecorded={handleActionRecorded}
             onOpenQrScanner={() => selectTab("qr")}
+            canCreateNews={canCreateNews}
+            onCreateNews={() => {
+              setActiveTab("home");
+              setHomeView("create-news");
+            }}
           />
         )}
 

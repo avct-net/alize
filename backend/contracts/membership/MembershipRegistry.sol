@@ -8,6 +8,7 @@ import {SignatureChecker} from "@openzeppelin/contracts/utils/cryptography/Signa
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import {IMembershipRegistry} from "../interfaces/IMembershipRegistry.sol";
+import {IGeographyRegistry} from "../interfaces/IGeographyRegistry.sol";
 import {IWalletFactory} from "../interfaces/IWalletFactory.sol";
 import {IAlizeWallet} from "../interfaces/IAlizeWallet.sol";
 import {IMembershipCard} from "../interfaces/IMembershipCard.sol";
@@ -25,6 +26,7 @@ import {
     PaymentAttestation,
     BPS_DENOMINATOR,
     MODERATOR_ROLE,
+    DAO_ROLE,
     AlreadyRegistered,
     NotRegistered,
     InvalidMemberType,
@@ -35,14 +37,7 @@ import {
     InvalidFiatAmount,
     StaleOraclePrice,
     InvalidOraclePrice,
-    UnsupportedCountry,
-    UnsupportedRegion,
-    RegionSubdivisionMismatch,
-    UnsupportedSubdivision,
-    SubdivisionRequired,
-    UnexpectedSubdivision,
     InvalidLocationHash,
-    InvalidBatchSize,
     InvalidSoutienBeneficiary,
     InvalidDonationShareBps,
     MemberTypeNotBoostable,
@@ -91,6 +86,9 @@ contract MembershipRegistry is AccessControl, ReentrancyGuard, EIP712, IMembersh
 
     /// @notice ResilienceIndex contract tracking IRC/ICE metrics and territorial stocks.
     IResilience public immutable resilienceIndex;
+
+    /// @notice Isolated DAO-governable geographic repository.
+    IGeographyRegistry public geographyRegistry;
 
     /// @notice AlizeStaking contract receiving membership collectivelyBoost delegations.
     IAlizeStaking public stakingContract;
@@ -152,24 +150,6 @@ contract MembershipRegistry is AccessControl, ReentrancyGuard, EIP712, IMembersh
     /// @notice Eligible MemberTypes for targeted `SupportCoupon` allocations.
     mapping(MemberType => bool) public couponTargetTypes;
 
-    /// @notice Enabled ISO 3166-1 alpha-2 country codes.
-    mapping(bytes2 => bool) public supportedCountries;
-
-    /// @notice Whether subdivisions are mandatory for a given country code.
-    mapping(bytes2 => bool) public subdivisionRequired;
-
-    /// @notice Enabled canonical region keys keccak256(abi.encode(countryCode, regionCode)).
-    mapping(bytes32 => bool) public supportedRegions;
-
-    /// @notice Enabled canonical subdivision keys keccak256(abi.encode(countryCode, subdivisionCode)).
-    mapping(bytes32 => bool) public supportedLocations;
-
-    /// @notice Canonical parent region bound to a subdivision key keccak256(abi.encode(countryCode, subdivisionCode)).
-    mapping(bytes32 => bytes3) public subdivisionParentRegion;
-
-    /// @dev Count of currently enabled subdivisions per country code.
-    mapping(bytes2 => uint256) private _countrySubdivisionCount;
-
     /**
      * @notice Deploys MembershipRegistry and initializes default actor eligibility lists.
      * @param walletFactory_ WalletFactory contract address.
@@ -215,10 +195,19 @@ contract MembershipRegistry is AccessControl, ReentrancyGuard, EIP712, IMembersh
      * @notice Restricts execution to accounts holding either `MODERATOR_ROLE` or `DEFAULT_ADMIN_ROLE`.
      */
     modifier onlyModeratorOrAdmin() {
+        _checkModeratorOrAdmin();
+        _;
+    }
+
+    modifier onlyAdmin() {
+        _checkRole(DEFAULT_ADMIN_ROLE);
+        _;
+    }
+
+    function _checkModeratorOrAdmin() private view {
         if (!hasRole(MODERATOR_ROLE, msg.sender) && !hasRole(DEFAULT_ADMIN_ROLE, msg.sender)) {
             revert AccessControlUnauthorizedAccount(msg.sender, MODERATOR_ROLE);
         }
-        _;
     }
 
     /**
@@ -265,23 +254,14 @@ contract MembershipRegistry is AccessControl, ReentrancyGuard, EIP712, IMembersh
             resilienceIndex.onMemberActiveStateChanged(msg.sender, false);
         }
 
-        emit MemberRegistered(
-            msg.sender,
-            chosenType,
-            wallet,
-            cardId,
-            keccak256(abi.encode(location.countryCode, location.regionCode, location.subdivisionCode))
-        );
+        emit MemberRegistered(msg.sender, chosenType, wallet, cardId, _geoFullKey(location));
     }
 
     /**
      * @inheritdoc IMembershipRegistry
      */
     function setMemberActiveState(address member, bool active) external onlyModeratorOrAdmin {
-        MemberProfile storage profile = _profiles[member];
-        if (profile.memberType == MemberType.NONE) {
-            revert NotRegistered(member);
-        }
+        MemberProfile storage profile = _requireProfile(member);
         profile.isActive = active;
         resilienceIndex.onMemberActiveStateChanged(member, active);
         emit MemberActiveStateUpdated(member, active);
@@ -291,10 +271,7 @@ contract MembershipRegistry is AccessControl, ReentrancyGuard, EIP712, IMembersh
      * @inheritdoc IMembershipRegistry
      */
     function setMemberStatus(address member, MemberStatus status) external onlyModeratorOrAdmin {
-        MemberProfile storage profile = _profiles[member];
-        if (profile.memberType == MemberType.NONE) {
-            revert NotRegistered(member);
-        }
+        MemberProfile storage profile = _requireProfile(member);
         if (uint8(status) > uint8(MemberStatus.FOUNDER)) {
             revert InvalidMemberStatus(status);
         }
@@ -310,10 +287,7 @@ contract MembershipRegistry is AccessControl, ReentrancyGuard, EIP712, IMembersh
         VerificationLevel level,
         bytes32 verificationRef
     ) external onlyModeratorOrAdmin {
-        MemberProfile storage profile = _profiles[member];
-        if (profile.memberType == MemberType.NONE) {
-            revert NotRegistered(member);
-        }
+        MemberProfile storage profile = _requireProfile(member);
         _verificationLevels[member] = level;
         profile.lastRenewedAt = uint64(block.timestamp);
         emit VerificationLevelUpdated(member, level, verificationRef);
@@ -326,23 +300,16 @@ contract MembershipRegistry is AccessControl, ReentrancyGuard, EIP712, IMembersh
         address member,
         GeoLocation calldata newLocation
     ) external onlyRole(MODERATOR_ROLE) nonReentrant {
-        MemberProfile storage profile = _profiles[member];
-        if (profile.memberType == MemberType.NONE) {
-            revert NotRegistered(member);
-        }
-        _validateLocation(newLocation);
+        MemberProfile storage profile = _requireProfile(member);
+        _requireGeoRegistry().validateLocation(newLocation);
 
         GeoLocation memory oldLocation = GeoLocation({
             countryCode: profile.countryCode,
             regionCode: profile.regionCode,
             subdivisionCode: profile.subdivisionCode
         });
-        bytes32 oldGeoKey = keccak256(
-            abi.encode(oldLocation.countryCode, oldLocation.regionCode, oldLocation.subdivisionCode)
-        );
-        bytes32 newGeoKey = keccak256(
-            abi.encode(newLocation.countryCode, newLocation.regionCode, newLocation.subdivisionCode)
-        );
+        bytes32 oldGeoKey = _geoFullKey(oldLocation);
+        bytes32 newGeoKey = _geoFullKey(newLocation);
 
         profile.countryCode = newLocation.countryCode;
         profile.regionCode = newLocation.regionCode;
@@ -354,19 +321,25 @@ contract MembershipRegistry is AccessControl, ReentrancyGuard, EIP712, IMembersh
     }
 
     /**
+     * @notice Wires the isolated GeographyRegistry module (admin or DAO).
+     */
+    function setGeographyRegistry(address geographyRegistry_) external {
+        if (!hasRole(DEFAULT_ADMIN_ROLE, msg.sender) && !hasRole(DAO_ROLE, msg.sender)) {
+            revert AccessControlUnauthorizedAccount(msg.sender, DEFAULT_ADMIN_ROLE);
+        }
+        _requireNonZero(geographyRegistry_);
+        geographyRegistry = IGeographyRegistry(geographyRegistry_);
+    }
+
+    /**
      * @inheritdoc IMembershipRegistry
      */
     function setCountrySupport(
         bytes2 countryCode,
         bool supported,
         bool requiresSubdivision
-    ) external onlyRole(DEFAULT_ADMIN_ROLE) {
-        if (!_isValidCountryCode(countryCode)) {
-            revert UnsupportedCountry(countryCode);
-        }
-        supportedCountries[countryCode] = supported;
-        subdivisionRequired[countryCode] = requiresSubdivision;
-        emit CountrySupportUpdated(countryCode, supported, requiresSubdivision);
+    ) external onlyAdmin {
+        _requireGeoRegistry().setCountrySupport(countryCode, supported, requiresSubdivision);
     }
 
     /**
@@ -376,28 +349,19 @@ contract MembershipRegistry is AccessControl, ReentrancyGuard, EIP712, IMembersh
         bytes2 countryCode,
         bytes3 regionCode,
         bool supported
-    ) external onlyRole(DEFAULT_ADMIN_ROLE) {
-        _setRegionSupport(countryCode, regionCode, supported);
+    ) external onlyAdmin {
+        _requireGeoRegistry().setRegionSupport(countryCode, regionCode, supported);
     }
 
     /**
      * @notice Configures a bounded batch (1..100) of regions for a country code.
-     * @param countryCode Normalized ISO 3166-1 alpha-2 country code.
-     * @param regions Array of normalized region codes (e.g. 2-digit INSEE codes for FR).
-     * @param supported True to enable, false to disable.
      */
     function setRegionSupportBatch(
         bytes2 countryCode,
         bytes3[] calldata regions,
         bool supported
-    ) external onlyRole(DEFAULT_ADMIN_ROLE) {
-        uint256 len = regions.length;
-        if (len == 0 || len > MAX_GEO_BATCH_SIZE) {
-            revert InvalidBatchSize(len);
-        }
-        for (uint256 i = 0; i < len; ++i) {
-            _setRegionSupport(countryCode, regions[i], supported);
-        }
+    ) external onlyAdmin {
+        _requireGeoRegistry().setRegionSupportBatch(countryCode, regions, supported);
     }
 
     /**
@@ -408,37 +372,26 @@ contract MembershipRegistry is AccessControl, ReentrancyGuard, EIP712, IMembersh
         bytes3 regionCode,
         bytes3 subdivisionCode,
         bool supported
-    ) external onlyRole(DEFAULT_ADMIN_ROLE) {
-        _setSubdivisionSupport(countryCode, regionCode, subdivisionCode, supported);
+    ) external onlyAdmin {
+        _requireGeoRegistry().setSubdivisionSupport(countryCode, regionCode, subdivisionCode, supported);
     }
 
     /**
      * @notice Configures a bounded batch (1..100) of subdivisions bound to their parent regions for a country code.
-     * @param countryCode Normalized ISO 3166-1 alpha-2 country code.
-     * @param regionCodes Parallel array of parent region codes (or bytes3(0) if unattached).
-     * @param subdivisions Parallel array of normalized ISO 3166-2 local subdivision codes.
-     * @param supported True to enable, false to disable.
      */
     function setSubdivisionSupportBatch(
         bytes2 countryCode,
         bytes3[] calldata regionCodes,
         bytes3[] calldata subdivisions,
         bool supported
-    ) external onlyRole(DEFAULT_ADMIN_ROLE) {
-        uint256 len = subdivisions.length;
-        if (len == 0 || len > MAX_GEO_BATCH_SIZE || regionCodes.length != len) {
-            revert InvalidBatchSize(len);
-        }
-        for (uint256 i = 0; i < len; ++i) {
-            _setSubdivisionSupport(countryCode, regionCodes[i], subdivisions[i], supported);
-        }
+    ) external onlyAdmin {
+        _requireGeoRegistry().setSubdivisionSupportBatch(countryCode, regionCodes, subdivisions, supported);
     }
 
     /**
      * @notice Configures registration fiat fee and BPS distribution (must sum to 10,000).
-     * @param config FeeConfig struct.
      */
-    function setFeeConfig(FeeConfig calldata config) external onlyRole(DEFAULT_ADMIN_ROLE) {
+    function setFeeConfig(FeeConfig calldata config) external onlyAdmin {
         if (
             uint256(config.foundationShareBps) +
                 uint256(config.memberShareBps) +
@@ -458,19 +411,16 @@ contract MembershipRegistry is AccessControl, ReentrancyGuard, EIP712, IMembersh
 
     /**
      * @notice Configures probation lock duration in seconds for new member wallets.
-     * @param duration Probation duration in seconds.
      */
-    function setProbationPeriod(uint64 duration) external onlyRole(DEFAULT_ADMIN_ROLE) {
+    function setProbationPeriod(uint64 duration) external onlyAdmin {
         probationPeriod = duration;
         emit ProbationPeriodUpdated(duration);
     }
 
     /**
      * @notice Configures rolling sponsorship cap and window duration.
-     * @param cap Maximum registrations a sponsor may endorse per rolling window.
-     * @param periodDuration Rolling window length in seconds.
      */
-    function setSponsorshipCap(uint32 cap, uint64 periodDuration) external onlyRole(DEFAULT_ADMIN_ROLE) {
+    function setSponsorshipCap(uint32 cap, uint64 periodDuration) external onlyAdmin {
         sponsorshipCap = cap;
         sponsorshipPeriodDuration = periodDuration;
         emit SponsorshipCapUpdated(cap, periodDuration);
@@ -478,106 +428,78 @@ contract MembershipRegistry is AccessControl, ReentrancyGuard, EIP712, IMembersh
 
     /**
      * @notice Configures fixed ALZE parrainage bonus paid to both sponsor and new member.
-     * @param amount Bonus amount per party in ALZE wei.
      */
-    function setParrainageBonusAmount(uint256 amount) external onlyRole(DEFAULT_ADMIN_ROLE) {
+    function setParrainageBonusAmount(uint256 amount) external onlyAdmin {
         parrainageBonusAmount = amount;
         emit ParrainageBonusAmountUpdated(amount);
     }
 
     /**
      * @notice Sets the external Chainlink-compatible ALZE/EUR price oracle.
-     * @param oracle Oracle contract address.
      */
-    function setPriceOracle(address oracle) external onlyRole(DEFAULT_ADMIN_ROLE) {
-        if (oracle == address(0)) {
-            revert ZeroAddressNotAllowed();
-        }
+    function setPriceOracle(address oracle) external onlyAdmin {
+        _requireNonZero(oracle);
         priceOracle = IPriceOracle(oracle);
         emit PriceOracleUpdated(oracle, maxOracleStaleness);
     }
 
     /**
      * @notice Configures maximum allowed staleness in seconds for oracle price reads.
-     * @param maxAge Maximum age in seconds.
      */
-    function setMaxOracleStaleness(uint64 maxAge) external onlyRole(DEFAULT_ADMIN_ROLE) {
+    function setMaxOracleStaleness(uint64 maxAge) external onlyAdmin {
         maxOracleStaleness = maxAge;
         emit PriceOracleUpdated(address(priceOracle), maxAge);
     }
 
     /**
      * @notice Configures maximum allowed oracle price deviation relative to a reference price.
-     * @param maxDeviationBps Maximum deviation in BPS (0 disables check).
-     * @param referencePrice Reference ALZE/EUR answer in oracle decimals.
      */
-    function setMaxOracleDeviationBps(
-        uint16 maxDeviationBps,
-        uint256 referencePrice
-    ) external onlyRole(DEFAULT_ADMIN_ROLE) {
+    function setMaxOracleDeviationBps(uint16 maxDeviationBps, uint256 referencePrice) external onlyAdmin {
         maxOracleDeviationBps = maxDeviationBps;
         referenceOraclePrice = referencePrice;
     }
 
     /**
      * @notice Sets the Foundation signer authorizing EIP-712 fiat payment attestations.
-     * @param signer Foundation payment signer address.
      */
-    function setFoundationPaymentSigner(address signer) external onlyRole(DEFAULT_ADMIN_ROLE) {
-        if (signer == address(0)) {
-            revert ZeroAddressNotAllowed();
-        }
+    function setFoundationPaymentSigner(address signer) external onlyAdmin {
+        _requireNonZero(signer);
         foundationPaymentSigner = signer;
         emit FoundationPaymentSignerUpdated(signer);
     }
 
     /**
      * @notice Sets the AlizeStaking contract receiving collectivelyBoost delegations.
-     * @param staking AlizeStaking contract address.
      */
-    function setStakingContract(address staking) external onlyRole(DEFAULT_ADMIN_ROLE) {
-        if (staking == address(0)) {
-            revert ZeroAddressNotAllowed();
-        }
+    function setStakingContract(address staking) external onlyAdmin {
+        _requireNonZero(staking);
         stakingContract = IAlizeStaking(staking);
         emit StakingContractUpdated(staking);
     }
 
     /**
      * @notice Updates free soutien eligibility for a MemberType.
-     * @param mType Target MemberType.
-     * @param allowed Whether the type is eligible for free soutien.
      */
-    function setSponsorableType(MemberType mType, bool allowed) external onlyRole(DEFAULT_ADMIN_ROLE) {
-        if (uint8(mType) == 0 || uint8(mType) > uint8(MemberType.CONTEMPORARY_ART_NETWORK)) {
-            revert InvalidMemberType(mType);
-        }
+    function setSponsorableType(MemberType mType, bool allowed) external onlyAdmin {
+        _requireValidMemberType(mType);
         sponsorableTypes[mType] = allowed;
         emit SponsorableTypeUpdated(mType, allowed);
     }
 
     /**
      * @notice Updates membership collectivelyBoost eligibility for a MemberType.
-     * @param mType Target MemberType.
-     * @param allowed Whether the type is eligible for membership boost.
      */
-    function setBoostableType(MemberType mType, bool allowed) external onlyRole(DEFAULT_ADMIN_ROLE) {
-        if (uint8(mType) == 0 || uint8(mType) > uint8(MemberType.CONTEMPORARY_ART_NETWORK)) {
-            revert InvalidMemberType(mType);
-        }
+    function setBoostableType(MemberType mType, bool allowed) external onlyAdmin {
+        _requireValidMemberType(mType);
         boostableTypes[mType] = allowed;
         emit BoostableTypeUpdated(mType, allowed);
     }
 
     /**
      * @notice Updates support coupon target eligibility for a MemberType.
-     * @param mType Target MemberType.
-     * @param allowed Whether the type can be targeted by support coupons.
      */
-    function setCouponTargetType(MemberType mType, bool allowed) external onlyRole(DEFAULT_ADMIN_ROLE) {
-        if (uint8(mType) == 0 || uint8(mType) > uint8(MemberType.CONTEMPORARY_ART_NETWORK)) {
-            revert InvalidMemberType(mType);
-        }
+    function setCouponTargetType(MemberType mType, bool allowed) external onlyAdmin {
+        _requireValidMemberType(mType);
         couponTargetTypes[mType] = allowed;
         emit CouponTargetTypeUpdated(mType, allowed);
     }
@@ -628,10 +550,7 @@ contract MembershipRegistry is AccessControl, ReentrancyGuard, EIP712, IMembersh
      * @inheritdoc IMembershipRegistry
      */
     function memberLocationOf(address member) external view returns (GeoLocation memory) {
-        MemberProfile storage profile = _profiles[member];
-        if (profile.memberType == MemberType.NONE) {
-            revert NotRegistered(member);
-        }
+        MemberProfile storage profile = _requireProfile(member);
         return GeoLocation({
             countryCode: profile.countryCode,
             regionCode: profile.regionCode,
@@ -650,44 +569,65 @@ contract MembershipRegistry is AccessControl, ReentrancyGuard, EIP712, IMembersh
      * @inheritdoc IMembershipRegistry
      */
     function isSponsorable(address member) external view returns (bool) {
-        MemberProfile storage profile = _profiles[member];
-        return profile.memberType != MemberType.NONE && profile.isActive && sponsorableTypes[profile.memberType];
+        return _isEligible(member, sponsorableTypes);
     }
 
     /**
      * @inheritdoc IMembershipRegistry
      */
     function isBoostable(address member) external view returns (bool) {
-        MemberProfile storage profile = _profiles[member];
-        return profile.memberType != MemberType.NONE && profile.isActive && boostableTypes[profile.memberType];
+        return _isEligible(member, boostableTypes);
     }
 
     /**
      * @inheritdoc IMembershipRegistry
      */
     function isCouponTarget(address member) external view returns (bool) {
-        MemberProfile storage profile = _profiles[member];
-        return profile.memberType != MemberType.NONE && profile.isActive && couponTargetTypes[profile.memberType];
+        return _isEligible(member, couponTargetTypes);
+    }
+
+    /**
+     * @notice Backward-compatible geography getters delegating to GeographyRegistry.
+     */
+    function supportedCountries(bytes2 countryCode) external view returns (bool) {
+        IGeographyRegistry geo = geographyRegistry;
+        return address(geo) != address(0) && geo.supportedCountries(countryCode);
+    }
+
+    function subdivisionRequired(bytes2 countryCode) external view returns (bool) {
+        IGeographyRegistry geo = geographyRegistry;
+        return address(geo) != address(0) && geo.subdivisionRequired(countryCode);
+    }
+
+    function supportedRegions(bytes32 key) external view returns (bool) {
+        IGeographyRegistry geo = geographyRegistry;
+        return address(geo) != address(0) && geo.supportedRegions(key);
+    }
+
+    function supportedLocations(bytes32 key) external view returns (bool) {
+        IGeographyRegistry geo = geographyRegistry;
+        return address(geo) != address(0) && geo.supportedLocations(key);
+    }
+
+    function subdivisionParentRegion(bytes32 key) external view returns (bytes3) {
+        IGeographyRegistry geo = geographyRegistry;
+        return address(geo) == address(0) ? bytes3(0) : geo.subdivisionParentRegion(key);
     }
 
     /**
      * @inheritdoc IMembershipRegistry
      */
     function isSupportedRegion(bytes2 countryCode, bytes3 regionCode) external view returns (bool) {
-        if (!_isValidCountryCode(countryCode) || !supportedCountries[countryCode]) {
-            return false;
-        }
-        if (!_isValidSubdivisionCode(regionCode)) {
-            return false;
-        }
-        return supportedRegions[keccak256(abi.encode(countryCode, regionCode))];
+        IGeographyRegistry geo = geographyRegistry;
+        return address(geo) != address(0) && geo.isSupportedRegion(countryCode, regionCode);
     }
 
     /**
      * @inheritdoc IMembershipRegistry
      */
     function parentRegionOf(bytes2 countryCode, bytes3 subdivisionCode) external view returns (bytes3) {
-        return subdivisionParentRegion[keccak256(abi.encode(countryCode, subdivisionCode))];
+        IGeographyRegistry geo = geographyRegistry;
+        return address(geo) == address(0) ? bytes3(0) : geo.parentRegionOf(countryCode, subdivisionCode);
     }
 
     /**
@@ -698,32 +638,8 @@ contract MembershipRegistry is AccessControl, ReentrancyGuard, EIP712, IMembersh
         bytes3 regionCode,
         bytes3 subdivisionCode
     ) external view returns (bool) {
-        if (!_isValidCountryCode(countryCode) || !supportedCountries[countryCode]) {
-            return false;
-        }
-        if (regionCode != bytes3(0)) {
-            if (
-                !_isValidSubdivisionCode(regionCode) ||
-                !supportedRegions[keccak256(abi.encode(countryCode, regionCode))]
-            ) {
-                return false;
-            }
-        }
-        if (subdivisionCode == bytes3(0)) {
-            return !subdivisionRequired[countryCode];
-        }
-        if (!_isValidSubdivisionCode(subdivisionCode)) {
-            return false;
-        }
-        bytes32 subKey = keccak256(abi.encode(countryCode, subdivisionCode));
-        if (!supportedLocations[subKey]) {
-            return false;
-        }
-        bytes3 expectedRegion = subdivisionParentRegion[subKey];
-        if (expectedRegion != bytes3(0) && regionCode != expectedRegion) {
-            return false;
-        }
-        return true;
+        IGeographyRegistry geo = geographyRegistry;
+        return address(geo) != address(0) && geo.isSupportedLocation(countryCode, regionCode, subdivisionCode);
     }
 
     /**
@@ -804,12 +720,10 @@ contract MembershipRegistry is AccessControl, ReentrancyGuard, EIP712, IMembersh
         if (_profiles[msg.sender].memberType != MemberType.NONE) {
             revert AlreadyRegistered(msg.sender);
         }
-        if (uint8(chosenType) == 0 || uint8(chosenType) > uint8(MemberType.CONTEMPORARY_ART_NETWORK)) {
-            revert InvalidMemberType(chosenType);
-        }
+        _requireValidMemberType(chosenType);
 
-        _validateLocation(location);
-        bytes32 geoKey = keccak256(abi.encode(location.countryCode, location.regionCode, location.subdivisionCode));
+        _requireGeoRegistry().validateLocation(location);
+        bytes32 geoKey = _geoFullKey(location);
 
         _verifyPaymentAttestation(msg.sender, geoKey, payment, paymentSignature);
 
@@ -873,9 +787,7 @@ contract MembershipRegistry is AccessControl, ReentrancyGuard, EIP712, IMembersh
 
         if (boostShare > 0) {
             if (boostBeneficiary != address(0)) {
-                if (address(stakingContract) == address(0)) {
-                    revert ZeroAddressNotAllowed();
-                }
+                _requireNonZero(address(stakingContract));
                 alzeToken.forceApprove(address(stakingContract), boostShare);
                 stakingContract.collectivelyBoost(msg.sender, boostBeneficiary, boostShare, donationShareBps);
             } else {
@@ -920,107 +832,41 @@ contract MembershipRegistry is AccessControl, ReentrancyGuard, EIP712, IMembersh
         couponTargetTypes[MemberType.RESEARCHER] = true;
     }
 
-    /**
-     * @notice Internal setter validating country/region normalization.
-     * @param countryCode ISO 3166-1 alpha-2 country code.
-     * @param regionCode Region code (e.g. 2-digit INSEE code for FR).
-     * @param supported True to enable, false to disable.
-     */
-    function _setRegionSupport(bytes2 countryCode, bytes3 regionCode, bool supported) private {
-        if (!_isValidCountryCode(countryCode)) {
-            revert UnsupportedCountry(countryCode);
+    function _requireProfile(address member) private view returns (MemberProfile storage profile) {
+        profile = _profiles[member];
+        if (profile.memberType == MemberType.NONE) {
+            revert NotRegistered(member);
         }
-        if (!_isValidSubdivisionCode(regionCode)) {
-            revert UnsupportedRegion(countryCode, regionCode);
-        }
-        bytes32 regKey = keccak256(abi.encode(countryCode, regionCode));
-        supportedRegions[regKey] = supported;
-        emit RegionSupportUpdated(countryCode, regionCode, supported);
     }
 
-    /**
-     * @notice Internal setter validating country/region/subdivision normalization and updating subdivision counts.
-     * @param countryCode ISO 3166-1 alpha-2 country code.
-     * @param regionCode Parent region code (or bytes3(0) if unattached).
-     * @param subdivisionCode ISO 3166-2 local subdivision code.
-     * @param supported True to enable, false to disable.
-     */
-    function _setSubdivisionSupport(
-        bytes2 countryCode,
-        bytes3 regionCode,
-        bytes3 subdivisionCode,
-        bool supported
-    ) private {
-        if (!_isValidCountryCode(countryCode)) {
-            revert UnsupportedCountry(countryCode);
+    function _requireValidMemberType(MemberType mType) private pure {
+        if (uint8(mType) == 0 || uint8(mType) > uint8(MemberType.CONTEMPORARY_ART_NETWORK)) {
+            revert InvalidMemberType(mType);
         }
-        if (!_isValidSubdivisionCode(subdivisionCode)) {
-            revert UnsupportedSubdivision(countryCode, subdivisionCode);
-        }
-        if (regionCode != bytes3(0)) {
-            if (!_isValidSubdivisionCode(regionCode)) {
-                revert UnsupportedRegion(countryCode, regionCode);
-            }
-            if (supported && !supportedRegions[keccak256(abi.encode(countryCode, regionCode))]) {
-                revert UnsupportedRegion(countryCode, regionCode);
-            }
-        }
-        bytes32 subKey = keccak256(abi.encode(countryCode, subdivisionCode));
-        bool currentlySupported = supportedLocations[subKey];
-        if (supported && !currentlySupported) {
-            _countrySubdivisionCount[countryCode] += 1;
-        } else if (!supported && currentlySupported) {
-            _countrySubdivisionCount[countryCode] -= 1;
-        }
-        supportedLocations[subKey] = supported;
-        subdivisionParentRegion[subKey] = supported ? regionCode : bytes3(0);
-        emit SubdivisionSupportUpdated(countryCode, regionCode, subdivisionCode, supported);
     }
 
-    /**
-     * @notice Validates a GeoLocation against normalized ASCII rules, region binding, and active repository state.
-     * @param location GeoLocation struct to validate.
-     */
-    function _validateLocation(GeoLocation calldata location) private view {
-        if (!_isValidCountryCode(location.countryCode) || !supportedCountries[location.countryCode]) {
-            revert UnsupportedCountry(location.countryCode);
+    function _requireNonZero(address account) private pure {
+        if (account == address(0)) {
+            revert ZeroAddressNotAllowed();
         }
-        if (location.regionCode != bytes3(0)) {
-            if (
-                !_isValidSubdivisionCode(location.regionCode) ||
-                !supportedRegions[keccak256(abi.encode(location.countryCode, location.regionCode))]
-            ) {
-                revert UnsupportedRegion(location.countryCode, location.regionCode);
-            }
-        }
-        if (location.subdivisionCode == bytes3(0)) {
-            if (subdivisionRequired[location.countryCode]) {
-                revert SubdivisionRequired(location.countryCode);
-            }
-            return;
-        }
-        if (!_isValidSubdivisionCode(location.subdivisionCode)) {
-            revert UnsupportedSubdivision(location.countryCode, location.subdivisionCode);
-        }
-        if (!subdivisionRequired[location.countryCode] && _countrySubdivisionCount[location.countryCode] == 0) {
-            revert UnexpectedSubdivision(location.countryCode, location.subdivisionCode);
-        }
-        bytes32 subKey = keccak256(abi.encode(location.countryCode, location.subdivisionCode));
-        if (!supportedLocations[subKey]) {
-            revert UnsupportedSubdivision(location.countryCode, location.subdivisionCode);
-        }
-        bytes3 expectedRegion = subdivisionParentRegion[subKey];
-        if (expectedRegion != bytes3(0) && location.regionCode != expectedRegion) {
-            revert RegionSubdivisionMismatch(location.countryCode, location.regionCode, location.subdivisionCode);
-        }
+    }
+
+    function _requireGeoRegistry() private view returns (IGeographyRegistry geo) {
+        geo = geographyRegistry;
+        _requireNonZero(address(geo));
+    }
+
+    function _isEligible(address member, mapping(MemberType => bool) storage list) private view returns (bool) {
+        MemberProfile storage profile = _profiles[member];
+        return profile.memberType != MemberType.NONE && profile.isActive && list[profile.memberType];
+    }
+
+    function _geoFullKey(GeoLocation memory loc) private pure returns (bytes32) {
+        return keccak256(abi.encode(loc.countryCode, loc.regionCode, loc.subdivisionCode));
     }
 
     /**
      * @notice Verifies Foundation EIP-712 payment signature, deadline, anti-replay, fiat amount, and location hash.
-     * @param applicant Registering applicant EOA.
-     * @param geoKey Canonical hash of the declared GeoLocation.
-     * @param payment PaymentAttestation struct.
-     * @param paymentSignature Foundation EIP-712 signature.
      */
     function _verifyPaymentAttestation(
         address applicant,
@@ -1028,9 +874,7 @@ contract MembershipRegistry is AccessControl, ReentrancyGuard, EIP712, IMembersh
         PaymentAttestation calldata payment,
         bytes calldata paymentSignature
     ) private view {
-        if (foundationPaymentSigner == address(0)) {
-            revert ZeroAddressNotAllowed();
-        }
+        _requireNonZero(foundationPaymentSigner);
         if (payment.member != applicant) {
             revert InvalidSignature();
         }
@@ -1066,13 +910,9 @@ contract MembershipRegistry is AccessControl, ReentrancyGuard, EIP712, IMembersh
 
     /**
      * @notice Converts an 18-decimal EUR fiat amount into 18-decimal ALZE wei using the external oracle.
-     * @param fiatAmountEur Fiat amount in EUR (18 decimals).
-     * @return alzeAmount Equivalent ALZE amount in wei.
      */
     function _convertEurToAlze(uint256 fiatAmountEur) private view returns (uint256 alzeAmount) {
-        if (address(priceOracle) == address(0)) {
-            revert ZeroAddressNotAllowed();
-        }
+        _requireNonZero(address(priceOracle));
         (, int256 answer, , uint256 updatedAt, ) = priceOracle.latestRoundData();
         if (answer <= 0) {
             revert InvalidOraclePrice(answer);
@@ -1095,82 +935,19 @@ contract MembershipRegistry is AccessControl, ReentrancyGuard, EIP712, IMembersh
 
     /**
      * @notice Consumes one sponsorship slot inside the sponsor's rolling time window.
-     * @param sponsor Sponsor address.
      */
     function _consumeSponsorshipSlot(address sponsor) private {
         SponsorshipTracker storage tracker = _sponsorshipTrackers[sponsor];
-        if (sponsorshipPeriodDuration == 0) {
-            if (tracker.count >= sponsorshipCap) {
-                revert SponsorshipCapReached(sponsor, tracker.windowStart);
-            }
-            tracker.count += 1;
-            return;
-        }
-
-        if (tracker.windowStart == 0 || block.timestamp >= tracker.windowStart + sponsorshipPeriodDuration) {
-            if (sponsorshipCap == 0) {
-                revert SponsorshipCapReached(sponsor, uint64(block.timestamp));
-            }
+        if (
+            sponsorshipPeriodDuration > 0 &&
+            (tracker.windowStart == 0 || block.timestamp >= tracker.windowStart + sponsorshipPeriodDuration)
+        ) {
             tracker.windowStart = uint64(block.timestamp);
-            tracker.count = 1;
-        } else {
-            if (tracker.count >= sponsorshipCap) {
-                revert SponsorshipCapReached(sponsor, tracker.windowStart);
-            }
-            tracker.count += 1;
+            tracker.count = 0;
         }
-    }
-
-    /**
-     * @notice Validates normalized ISO 3166-1 alpha-2 uppercase ASCII country code.
-     * @param code Two-byte country code.
-     * @return True if both bytes are uppercase ASCII A-Z.
-     */
-    function _isValidCountryCode(bytes2 code) private pure returns (bool) {
-        return _isUpperAlpha(code[0]) && _isUpperAlpha(code[1]);
-    }
-
-    /**
-     * @notice Validates normalized left-aligned 1..3 char uppercase ASCII alphanumeric subdivision code.
-     * @param code Three-byte subdivision code.
-     * @return True if canonical (non-zero, A-Z/0-9 prefix, trailing 0x00 padding only).
-     */
-    function _isValidSubdivisionCode(bytes3 code) private pure returns (bool) {
-        if (code == bytes3(0)) {
-            return false;
+        if (tracker.count >= sponsorshipCap) {
+            revert SponsorshipCapReached(sponsor, tracker.windowStart);
         }
-        bool seenNull = false;
-        for (uint256 i = 0; i < 3; ++i) {
-            bytes1 b = code[i];
-            if (b == 0x00) {
-                seenNull = true;
-            } else {
-                if (seenNull) {
-                    return false;
-                }
-                if (!_isUpperAlpha(b) && !_isDigit(b)) {
-                    return false;
-                }
-            }
-        }
-        return true;
-    }
-
-    /**
-     * @notice Checks whether byte `b` is uppercase ASCII A-Z.
-     * @param b Input byte.
-     * @return True if `0x41 <= b <= 0x5A`.
-     */
-    function _isUpperAlpha(bytes1 b) private pure returns (bool) {
-        return b >= 0x41 && b <= 0x5A;
-    }
-
-    /**
-     * @notice Checks whether byte `b` is ASCII digit 0-9.
-     * @param b Input byte.
-     * @return True if `0x30 <= b <= 0x39`.
-     */
-    function _isDigit(bytes1 b) private pure returns (bool) {
-        return b >= 0x30 && b <= 0x39;
+        tracker.count += 1;
     }
 }

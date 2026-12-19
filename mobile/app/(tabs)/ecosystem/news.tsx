@@ -36,6 +36,7 @@ import {
   computeNewsGeoScopeCounts,
   filterAndSortNews,
   formatNewsDateRange,
+  getNewsGallery,
   NEWS_TYPE_VALUES,
   type NewsGeoScope,
   type NewsItem,
@@ -76,9 +77,19 @@ export default function EcosystemNewsScreen() {
     return { countryCode, regionCode, departmentCode };
   }, [membership]);
 
+  const availableNewsTypes = useMemo(() => {
+    const present = new Set(publicNews.map((item) => item.newsType));
+    return NEWS_TYPE_VALUES.filter((val) => present.has(val));
+  }, [publicNews]);
+
+  const effectiveTypeFilter: NewsFilter =
+    typeFilter === "all" || availableNewsTypes.includes(typeFilter)
+      ? typeFilter
+      : "all";
+
   const geoCounts = useMemo(
-    () => computeNewsGeoScopeCounts(publicNews, typeFilter, geoContext),
-    [publicNews, typeFilter, geoContext],
+    () => computeNewsGeoScopeCounts(publicNews, effectiveTypeFilter, geoContext),
+    [publicNews, effectiveTypeFilter, geoContext],
   );
 
   // If the currently active territorial scope becomes empty (e.g. after switching newsType),
@@ -94,8 +105,15 @@ export default function EcosystemNewsScreen() {
   }, [geoCounts, geoScope]);
 
   const filteredNews = useMemo(
-    () => filterAndSortNews(publicNews, typeFilter, geoScope, geoContext),
-    [publicNews, typeFilter, geoScope, geoContext],
+    () =>
+      filterAndSortNews(
+        publicNews,
+        effectiveTypeFilter,
+        geoScope,
+        geoContext,
+        "relevance",
+      ),
+    [publicNews, effectiveTypeFilter, geoScope, geoContext],
   );
 
   if (!membership) return null;
@@ -129,7 +147,7 @@ export default function EcosystemNewsScreen() {
     setSharingId(item.id);
     setToast(null);
     try {
-      const shareUrl = `${API_BASE_URL}/?news=${encodeURIComponent(item.id)}`;
+      const shareUrl = `${API_BASE_URL}/news/${encodeURIComponent(item.id)}`;
       const shareResult = await Share.share({
         title: item.title,
         message: `${item.title} — ${item.authorName} (${item.locationLabel})\n${item.summary}\n${shareUrl}`,
@@ -244,14 +262,14 @@ export default function EcosystemNewsScreen() {
           </Pressable>
         ) : null}
 
-        {/* Filter strip 1: News Type */}
+        {/* Filter strip 1: News Type (only types with at least 1 news item) */}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.chipsRow}
         >
-          {(["all", ...NEWS_TYPE_VALUES] as const).map((val) => {
-            const active = typeFilter === val;
+          {(["all", ...availableNewsTypes] as const).map((val) => {
+            const active = effectiveTypeFilter === val;
             const label =
               val === "all"
                 ? t("dapp.ecosystem.news.filterAll")
@@ -352,6 +370,14 @@ export default function EcosystemNewsScreen() {
             const alreadyShared = item.sharedBy?.some(
               (a) => a.toLowerCase() === membership.memberAddress.toLowerCase(),
             );
+            const gallery = getNewsGallery(item);
+            const coverUrl = gallery[0]?.url ?? item.imageUrl;
+            const openDetail = () =>
+              router.push({
+                pathname: "/(tabs)/ecosystem/news-detail",
+                params: { id: item.id },
+              });
+
             return (
               <View
                 key={item.id}
@@ -360,13 +386,15 @@ export default function EcosystemNewsScreen() {
                   { backgroundColor: colors.card, borderColor: colors.border },
                 ]}
               >
-                {item.imageUrl ? (
-                  <AlizeImage uri={item.imageUrl} style={styles.newsHero} />
-                ) : (
-                  <View style={styles.newsHeroFallback}>
-                    <Megaphone size={28} color="#A3A3A3" />
-                  </View>
-                )}
+                <Pressable onPress={openDetail} style={styles.heroWrap}>
+                  {coverUrl ? (
+                    <AlizeImage uri={coverUrl} style={styles.newsHero} />
+                  ) : (
+                    <View style={styles.newsHeroFallback}>
+                      <Megaphone size={28} color="#A3A3A3" />
+                    </View>
+                  )}
+                </Pressable>
 
                 <View style={styles.newsBody}>
                   <View style={styles.newsMetaTop}>
@@ -386,13 +414,18 @@ export default function EcosystemNewsScreen() {
                       </Text>
                     </View>
                     <Text style={[styles.ircTag, { color: colors.accent }]}>
-                      IRC {(item.authorIrcScore ?? 50).toFixed(1)}
+                      {t("dapp.newsDetail.subIrcBadge", {
+                        score: (item.newsIrcScore ?? 0).toFixed(1),
+                      })}
                     </Text>
                   </View>
 
-                  <Text style={[styles.newsTitle, { color: colors.text }]}>
-                    {item.title}
-                  </Text>
+                  <Pressable onPress={openDetail}>
+                    <Text style={[styles.newsTitle, { color: colors.text }]}>
+                      {item.title}
+                    </Text>
+                  </Pressable>
+
                   <Text
                     style={[styles.newsAuthor, { color: colors.textSecondary }]}
                   >
@@ -422,11 +455,14 @@ export default function EcosystemNewsScreen() {
                     </View>
                   </View>
 
-                  <Text
-                    style={[styles.summary, { color: colors.textSecondary }]}
-                  >
-                    {item.summary}
-                  </Text>
+                  <Pressable onPress={openDetail}>
+                    <Text
+                      style={[styles.summary, { color: colors.textSecondary }]}
+                      numberOfLines={3}
+                    >
+                      {item.summary}
+                    </Text>
+                  </Pressable>
 
                   <View
                     style={[
@@ -569,6 +605,37 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     overflow: "hidden",
   },
+  heroWrap: { position: "relative" },
+  carouselBadge: {
+    position: "absolute",
+    right: 10,
+    bottom: 10,
+    backgroundColor: "rgba(0,0,0,0.75)",
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  carouselBadgeText: { color: "#FFFFFF", fontSize: 10.5, fontWeight: "700" },
+  subIrcPill: { flexDirection: "row", alignItems: "center", gap: 4 },
+  authorMetaRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  structureIrcSmall: { fontSize: 11, fontWeight: "600" },
+  readMoreRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+    marginTop: 2,
+  },
+  multBadge: { fontSize: 11, fontWeight: "700" },
+  readMoreLink: { fontSize: 12, fontWeight: "700" },
   newsHero: { width: "100%", height: 150 },
   newsHeroFallback: {
     width: "100%",

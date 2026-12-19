@@ -2,30 +2,28 @@ import React, { useMemo, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
-  Modal,
   Pressable,
-  ScrollView,
+  Share,
   StyleSheet,
   Text,
   View,
 } from "react-native";
-import QRCode from "react-native-qrcode-svg";
 import {
-  CalendarDays,
+  Check,
   CircleArrowRight,
-  MapPin,
   Megaphone,
-  QrCode,
-  X,
+  Share2,
 } from "lucide-react-native";
+import { API_BASE_URL } from "../../config/env";
 import { useI18n } from "../../i18n/I18nProvider";
+import { shareNewsItem } from "../../lib/api";
 import { resolveRegionCode } from "../../lib/geo";
 import {
-  formatNewsDateRange,
   formatNewsShortDate,
+  getNewsGallery,
+  sortNewsByMode,
   type NewsItem,
 } from "../../lib/newsTypes";
-import { buildNewsActionQrPayload } from "../../lib/qrPayload";
 import type { StoredMembership } from "../../lib/types";
 import { useTheme } from "../../theme/ThemeProvider";
 import { AlizeImage } from "../AlizeImage";
@@ -37,6 +35,7 @@ interface RegionalNewsStripProps {
   items: NewsItem[];
   loading: boolean;
   onSeeAll: () => void;
+  onOpenNews?: (item: NewsItem) => void;
 }
 
 export function RegionalNewsStrip({
@@ -44,10 +43,12 @@ export function RegionalNewsStrip({
   items,
   loading,
   onSeeAll,
+  onOpenNews,
 }: RegionalNewsStripProps) {
   const { locale, t } = useI18n();
   const { colors, isDark } = useTheme();
-  const [selectedNews, setSelectedNews] = useState<NewsItem | null>(null);
+  const [sharingId, setSharingId] = useState<string | null>(null);
+  const [justSharedId, setJustSharedId] = useState<string | null>(null);
 
   const userRegionCode = useMemo(
     () =>
@@ -72,17 +73,40 @@ export function RegionalNewsStrip({
         (item.countryCode || "FR") === membership.location.countryCode,
     );
 
-    const sortByIrcDesc = (a: NewsItem, b: NewsItem) => {
-      const diff = (b.authorIrcScore ?? 0) - (a.authorIrcScore ?? 0);
-      if (diff !== 0) return diff;
-      return (
-        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-      );
-    };
-
     const pool = sameRegion.length >= MAX_HOME_NEWS ? sameRegion : items;
-    return [...pool].sort(sortByIrcDesc).slice(0, MAX_HOME_NEWS);
+    return sortNewsByMode(pool, "relevance").slice(0, MAX_HOME_NEWS);
   }, [items, userRegionCode, membership.location.countryCode]);
+
+  const handleQuickShare = async (item: NewsItem) => {
+    setSharingId(item.id);
+    try {
+      const shareUrl = `${API_BASE_URL}/news/${encodeURIComponent(item.id)}`;
+      const res = await Share.share({
+        title: item.title,
+        message: `${item.title} — ${item.authorName} (${item.locationLabel})\n${item.summary}\n${shareUrl}`,
+        url: shareUrl,
+      });
+      if (res.action === Share.dismissedAction) return;
+
+      try {
+        await shareNewsItem({
+          newsId: item.id,
+          memberAddress: membership.memberAddress,
+        });
+      } catch {
+        // Keep graceful share flow
+      }
+
+      setJustSharedId(item.id);
+      setTimeout(() => {
+        setJustSharedId((curr) => (curr === item.id ? null : curr));
+      }, 2200);
+    } catch {
+      // Ignore share cancellation
+    } finally {
+      setSharingId(null);
+    }
+  };
 
   return (
     <View style={styles.section}>
@@ -128,11 +152,19 @@ export function RegionalNewsStrip({
           decelerationRate="fast"
           contentContainerStyle={styles.listContent}
           renderItem={({ item }) => {
-            const ircDisplay = (item.authorIrcScore ?? 50).toFixed(1);
+            const subIrcDisplay = (item.newsIrcScore ?? 0).toFixed(1);
+            const authorIrcDisplay = (item.authorIrcScore ?? 50).toFixed(1);
+            const gallery = getNewsGallery(item);
+            const coverUrl = gallery[0]?.url ?? item.imageUrl;
+            const isSharing = sharingId === item.id;
+            const isJustShared = justSharedId === item.id;
 
             return (
               <Pressable
-                onPress={() => setSelectedNews(item)}
+                onPress={() => {
+                  if (onOpenNews) onOpenNews(item);
+                  else onSeeAll();
+                }}
                 style={({ pressed }) => [
                   styles.card,
                   {
@@ -149,8 +181,8 @@ export function RegionalNewsStrip({
                     { backgroundColor: colors.cardMuted },
                   ]}
                 >
-                  {item.imageUrl ? (
-                    <AlizeImage uri={item.imageUrl} style={styles.bannerImg} />
+                  {coverUrl ? (
+                    <AlizeImage uri={coverUrl} style={styles.bannerImg} />
                   ) : (
                     <View style={styles.bannerFallback}>
                       <Megaphone size={26} color="#D4D4D4" strokeWidth={1.6} />
@@ -180,14 +212,57 @@ export function RegionalNewsStrip({
                   </View>
 
                   <View style={styles.cardFooter}>
-                    <Text
-                      style={[styles.ircScore, { color: colors.text }]}
-                    >
-                      {ircDisplay}
-                    </Text>
-                    <View style={styles.miniQrBox}>
-                      <QrCode size={22} color="#0A0A0A" strokeWidth={2} />
+                    <View>
+                      <Text style={[styles.subIrcTiny, { color: colors.accent }]}>
+                        {t("dapp.newsDetail.subIrcShort")}
+                      </Text>
+                      <View style={styles.ircScoresRow}>
+                        <Text
+                          style={[styles.ircScore, { color: colors.text }]}
+                        >
+                          {subIrcDisplay}
+                        </Text>
+                        <Text
+                          style={[
+                            styles.structureIrcSub,
+                            { color: colors.textMuted },
+                          ]}
+                        >
+                          {authorIrcDisplay}
+                        </Text>
+                      </View>
                     </View>
+                    <Pressable
+                      disabled={isSharing}
+                      onPress={(e) => {
+                        e.stopPropagation();
+                        void handleQuickShare(item);
+                      }}
+                      hitSlop={6}
+                      style={[
+                        styles.shareIconBox,
+                        {
+                          backgroundColor: isJustShared
+                            ? "rgba(5,150,105,0.12)"
+                            : colors.cardMuted,
+                          borderColor: isJustShared
+                            ? "rgba(5,150,105,0.35)"
+                            : colors.border,
+                        },
+                      ]}
+                    >
+                      {isSharing ? (
+                        <ActivityIndicator size="small" color={colors.accent} />
+                      ) : isJustShared ? (
+                        <Check size={16} color="#059669" strokeWidth={2.2} />
+                      ) : (
+                        <Share2
+                          size={16}
+                          color={colors.textSecondary}
+                          strokeWidth={2}
+                        />
+                      )}
+                    </Pressable>
                   </View>
                 </View>
               </Pressable>
@@ -195,159 +270,6 @@ export function RegionalNewsStrip({
           }}
         />
       )}
-
-      {/* Detail + enlarged QR Modal */}
-      <Modal
-        visible={Boolean(selectedNews)}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setSelectedNews(null)}
-      >
-        {selectedNews ? (
-          <View style={styles.modalRoot}>
-            <Pressable
-              style={[styles.modalBackdrop, { backgroundColor: colors.overlay }]}
-              onPress={() => setSelectedNews(null)}
-            />
-            <View
-              style={[
-                styles.modalCard,
-                {
-                  backgroundColor: colors.background,
-                  borderColor: colors.border,
-                },
-              ]}
-            >
-              <ScrollView showsVerticalScrollIndicator={false}>
-                <View style={styles.modalHero}>
-                  {selectedNews.imageUrl ? (
-                    <AlizeImage
-                      uri={selectedNews.imageUrl}
-                      style={styles.bannerImg}
-                    />
-                  ) : (
-                    <View style={styles.bannerFallback}>
-                      <Megaphone size={36} color="#D4D4D4" />
-                    </View>
-                  )}
-                  <Pressable
-                    onPress={() => setSelectedNews(null)}
-                    style={styles.modalCloseBtn}
-                    hitSlop={8}
-                  >
-                    <X size={18} color="#FFFFFF" />
-                  </Pressable>
-                  <View style={styles.modalIrcPill}>
-                    <Text style={styles.modalIrcText}>
-                      IRC {(selectedNews.authorIrcScore ?? 50).toFixed(1)}
-                    </Text>
-                  </View>
-                </View>
-
-                <View style={styles.modalBody}>
-                  <Text style={[styles.modalTitle, { color: colors.text }]}>
-                    {selectedNews.title}
-                  </Text>
-                  <Text
-                    style={[
-                      styles.modalAuthor,
-                      { color: colors.textSecondary },
-                    ]}
-                  >
-                    {selectedNews.authorName}
-                  </Text>
-
-                  <View style={styles.modalMetaRow}>
-                    <View style={styles.modalMetaItem}>
-                      <CalendarDays size={13} color={colors.textMuted} />
-                      <Text
-                        style={[
-                          styles.modalMetaText,
-                          { color: colors.textMuted },
-                        ]}
-                      >
-                        {formatNewsDateRange(
-                          selectedNews.startDate,
-                          selectedNews.endDate,
-                          locale,
-                        )}
-                      </Text>
-                    </View>
-                    <View style={styles.modalMetaItem}>
-                      <MapPin size={13} color={colors.textMuted} />
-                      <Text
-                        style={[
-                          styles.modalMetaText,
-                          { color: colors.textMuted },
-                        ]}
-                      >
-                        {selectedNews.locationLabel}
-                      </Text>
-                    </View>
-                  </View>
-
-                  <Text
-                    style={[
-                      styles.modalSummary,
-                      { color: colors.textSecondary },
-                    ]}
-                  >
-                    {selectedNews.summary}
-                  </Text>
-
-                  <View
-                    style={[
-                      styles.qrSection,
-                      {
-                        backgroundColor: colors.cardMuted,
-                        borderColor: colors.border,
-                      },
-                    ]}
-                  >
-                    <View style={styles.largeQrBox}>
-                      <QRCode
-                        value={buildNewsActionQrPayload(selectedNews)}
-                        size={164}
-                        ecl="L"
-                        backgroundColor="#FFFFFF"
-                        color="#0A0A0A"
-                      />
-                    </View>
-                    <Text
-                      style={[styles.qrHint, { color: colors.textMuted }]}
-                    >
-                      {t("dapp.home.regionalNews.qrHint")}
-                    </Text>
-                  </View>
-
-                  <Pressable
-                    onPress={() => {
-                      setSelectedNews(null);
-                      onSeeAll();
-                    }}
-                    style={({ pressed }) => [
-                      styles.modalCta,
-                      {
-                        backgroundColor: colors.primaryBg,
-                        opacity: pressed ? 0.88 : 1,
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.modalCtaText,
-                        { color: colors.primaryText },
-                      ]}
-                    >
-                      {t("dapp.home.regionalNews.openInEcosystem")}
-                    </Text>
-                  </Pressable>
-                </View>
-              </ScrollView>
-            </View>
-          </View>
-        ) : null}
-      </Modal>
     </View>
   );
 }
@@ -413,6 +335,23 @@ const styles = StyleSheet.create({
     width: "100%",
     height: 104,
     overflow: "hidden",
+    position: "relative",
+  },
+  subIrcTiny: {
+    fontSize: 9,
+    fontWeight: "700",
+    textTransform: "uppercase",
+    letterSpacing: 0.3,
+  },
+  ircScoresRow: {
+    flexDirection: "row",
+    alignItems: "baseline",
+    gap: 6,
+  },
+  structureIrcSub: {
+    fontSize: 11,
+    fontWeight: "500",
+    fontVariant: ["tabular-nums"],
   },
   bannerImg: {
     width: "100%",
@@ -455,114 +394,12 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     fontVariant: ["tabular-nums"],
   },
-  miniQrBox: {
-    backgroundColor: "#FFFFFF",
-    padding: 4,
-    borderRadius: 6,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  modalRoot: {
-    flex: 1,
-    justifyContent: "flex-end",
-  },
-  modalBackdrop: {
-    ...StyleSheet.absoluteFill,
-  },
-  modalCard: {
-    borderTopLeftRadius: 26,
-    borderTopRightRadius: 26,
-    borderWidth: 1,
-    maxHeight: "88%",
-    overflow: "hidden",
-  },
-  modalHero: {
-    height: 180,
-    width: "100%",
-    position: "relative",
-  },
-  modalCloseBtn: {
-    position: "absolute",
-    top: 12,
-    right: 12,
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: "rgba(0,0,0,0.72)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  modalIrcPill: {
-    position: "absolute",
-    bottom: 12,
-    left: 12,
-    backgroundColor: "rgba(0,0,0,0.8)",
-    borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-  },
-  modalIrcText: {
-    color: "#14C0EB",
-    fontSize: 11.5,
-    fontWeight: "700",
-  },
-  modalBody: {
-    padding: 20,
-    paddingBottom: 32,
-    gap: 10,
-  },
-  modalTitle: {
-    fontSize: 17,
-    fontWeight: "700",
-    lineHeight: 22,
-  },
-  modalAuthor: {
-    fontSize: 13,
-    fontWeight: "600",
-  },
-  modalMetaRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 12,
-  },
-  modalMetaItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-  },
-  modalMetaText: {
-    fontSize: 12,
-  },
-  modalSummary: {
-    fontSize: 13.5,
-    lineHeight: 20,
-  },
-  qrSection: {
-    marginTop: 6,
-    borderWidth: 1,
+  shareIconBox: {
+    width: 32,
+    height: 32,
     borderRadius: 16,
-    padding: 16,
+    borderWidth: 1,
     alignItems: "center",
-    gap: 10,
-  },
-  largeQrBox: {
-    backgroundColor: "#FFFFFF",
-    padding: 12,
-    borderRadius: 14,
-  },
-  qrHint: {
-    fontSize: 11.5,
-    textAlign: "center",
-    lineHeight: 16,
-  },
-  modalCta: {
-    marginTop: 6,
-    borderRadius: 13,
-    paddingVertical: 14,
-    alignItems: "center",
-  },
-  modalCtaText: {
-    fontSize: 14,
-    fontWeight: "600",
+    justifyContent: "center",
   },
 });

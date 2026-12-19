@@ -4,13 +4,13 @@ pragma solidity 0.8.34;
 import {AccessControl} from "@openzeppelin/contracts/access/AccessControl.sol";
 import {IResilience} from "../interfaces/IResilience.sol";
 import {ICampaign} from "../interfaces/ICampaign.sol";
+import {IGenerosityIndex} from "../interfaces/IGenerosityIndex.sol";
+import {ICampaignImpactModule} from "../interfaces/ICampaignImpactModule.sol";
 import {
     MemberType,
     GeoLocation,
-    Campaign,
     BPS_DENOMINATOR,
     INITIAL_RESILIENCE_SCORE_BPS,
-    BASE_MULTIPLIER_BPS,
     ENGAGEMENT_STAKE,
     ENGAGEMENT_UNSTAKE,
     ENGAGEMENT_SOUTIEN,
@@ -26,8 +26,7 @@ import {
     RealizationAlreadyRecorded,
     InvalidSnapshotId,
     InvalidPillarWeights,
-    CouponAlreadyCorrected,
-    CampaignActionAlreadyRecorded
+    CouponAlreadyCorrected
 } from "../types/AlizeTypes.sol";
 
 /**
@@ -73,31 +72,17 @@ contract ResilienceIndex is AccessControl, IResilience {
         uint256 secondaryDelta;
     }
 
-    /// @dev Stored delta for a campaign coupon purchase enabling exact IRC/ICE reversal.
-    struct CampaignCouponDeltaRecord {
-        bool recorded;
-        bool corrected;
-        uint256 buyerFinancialDelta;
-        uint256 buyerReliabilityDelta;
-        uint256 buyerOrientationDelta;
-        uint256 ircSupportDelta;
-        uint256 targetOrientationDelta;
-    }
-
     /// @notice Optional CampaignManager contract coordinating annual/semi-annual campaigns.
     ICampaign public campaignManager;
 
+    /// @notice Isolated DAO-governable convex generosity engine.
+    IGenerosityIndex public generosityIndex;
+
+    /// @notice Isolated campaign IRC/ICE impact adapter.
+    ICampaignImpactModule public campaignImpactModule;
+
     /// @notice Active scoring formula version incremented on parameter changes.
     uint32 public formulaVersion = 1;
-
-    /// @notice Convex generosity bonus factor K in BPS (default 5,000 = +50% max before cap).
-    uint256 public generosityFactorK = 5_000;
-
-    /// @notice Maximum generosity bonus cap in BPS (default 5,000 = +50%).
-    uint16 public generosityBonusCapBps = 5_000;
-
-    /// @notice Maximum single-beneficiary share of engaged capital counted toward generosity bonus (default 5,000 = 50%).
-    uint16 public maxBeneficiaryShareBps = 5_000;
 
     /// @notice Maximum ICE financial score increment per contribution event (prevents raw amount dominance).
     uint256 public iceFinancialCapPerContribution = 500;
@@ -169,31 +154,21 @@ contract ResilienceIndex is AccessControl, IResilience {
     /// @dev Period ICE financial contribution delta per contributor for capping.
     mapping(uint256 periodId => mapping(address contributor => uint256)) private _periodIceFinancialAccrued;
 
-    /// @dev Generosity accounting (O(1) with reciprocal neutralization and top-beneficiary diversity tracking).
-    mapping(address patron => uint256) private _patronEngaged;
-    mapping(address patron => uint256) private _totalDonatedGiven;
-    mapping(address beneficiary => uint256) private _totalDonatedReceived;
-    mapping(address patron => uint256) private _mutualNeutralized;
-    mapping(address patron => mapping(address beneficiary => uint256)) private _donatedPair;
-    mapping(address patron => address) private _topBeneficiary;
-
     /// @dev Recorded sponsor per member for Objective 2.1 converted-referral credit upon first validated activity.
     mapping(address member => address sponsor) private _memberSponsor;
-
-    /// @dev Unique campaign hosting action registry preventing replay.
-    mapping(bytes32 actionId => bool) private _recordedHostingActions;
-
-    /// @dev Recorded campaign coupon deltas for exact reversal.
-    mapping(bytes32 couponId => CampaignCouponDeltaRecord) private _campaignCouponDeltas;
 
     /**
      * @notice Restricts caller to authorized `RECORDER_ROLE` contracts, reverting with `UnauthorizedCaller`.
      */
     modifier onlyRecorder() {
+        _checkRecorder();
+        _;
+    }
+
+    function _checkRecorder() private view {
         if (!hasRole(RECORDER_ROLE, msg.sender)) {
             revert UnauthorizedCaller(msg.sender);
         }
-        _;
     }
 
     /**
@@ -252,8 +227,8 @@ contract ResilienceIndex is AccessControl, IResilience {
 
         if (sponsor != address(0) && _members[sponsor].registered) {
             // Participation signal (ICE pillar 2) for sponsor
-            _incrementMemberIcePillar(sponsor, 2, 150);
-            _incrementMemberIcePillar(sponsor, 3, 50);
+            _updateMemberPillar(sponsor, false, 2, 150, true);
+            _updateMemberPillar(sponsor, false, 3, 50, true);
         }
 
         emit MemberActivatedInIndex(member, mType, sponsor, geoKey);
@@ -281,43 +256,17 @@ contract ResilienceIndex is AccessControl, IResilience {
             return;
         }
 
-        bytes32 oldGeoKey = _geoKey(oldLocation.countryCode, oldLocation.regionCode, oldLocation.subdivisionCode);
-        bytes32 oldRegionKey = oldLocation.regionCode != bytes3(0)
-            ? _regionKey(oldLocation.countryCode, oldLocation.regionCode)
-            : bytes32(0);
-        bytes32 oldCountryKey = _countryKey(oldLocation.countryCode);
-        bytes32 newGeoKey = _geoKey(newLocation.countryCode, newLocation.regionCode, newLocation.subdivisionCode);
-        bytes32 newRegionKey = newLocation.regionCode != bytes3(0)
-            ? _regionKey(newLocation.countryCode, newLocation.regionCode)
-            : bytes32(0);
-        bytes32 newCountryKey = _countryKey(newLocation.countryCode);
+        (bytes32 oldGeoKey, bytes32 oldRegionKey, bytes32 oldCountryKey) = _unpackGeo(oldLocation);
+        (bytes32 newGeoKey, bytes32 newRegionKey, bytes32 newCountryKey) = _unpackGeo(newLocation);
 
-        if (_geoRegistered[oldGeoKey] > 0) _geoRegistered[oldGeoKey] -= 1;
-        _geoRegistered[newGeoKey] += 1;
-
-        if (oldRegionKey != bytes32(0) && _regionRegistered[oldRegionKey] > 0) {
-            _regionRegistered[oldRegionKey] -= 1;
-        }
-        if (newRegionKey != bytes32(0)) {
-            _regionRegistered[newRegionKey] += 1;
-        }
-
-        if (_countryRegistered[oldCountryKey] > 0) _countryRegistered[oldCountryKey] -= 1;
-        _countryRegistered[newCountryKey] += 1;
+        _moveStock(_geoRegistered, oldGeoKey, newGeoKey, false);
+        _moveStock(_regionRegistered, oldRegionKey, newRegionKey, true);
+        _moveStock(_countryRegistered, oldCountryKey, newCountryKey, false);
 
         if (st.counted) {
-            if (_geoCounted[oldGeoKey] > 0) _geoCounted[oldGeoKey] -= 1;
-            _geoCounted[newGeoKey] += 1;
-
-            if (oldRegionKey != bytes32(0) && _regionCounted[oldRegionKey] > 0) {
-                _regionCounted[oldRegionKey] -= 1;
-            }
-            if (newRegionKey != bytes32(0)) {
-                _regionCounted[newRegionKey] += 1;
-            }
-
-            if (_countryCounted[oldCountryKey] > 0) _countryCounted[oldCountryKey] -= 1;
-            _countryCounted[newCountryKey] += 1;
+            _moveStock(_geoCounted, oldGeoKey, newGeoKey, false);
+            _moveStock(_regionCounted, oldRegionKey, newRegionKey, true);
+            _moveStock(_countryCounted, oldCountryKey, newCountryKey, false);
         }
 
         _memberGeoKey[member] = newGeoKey;
@@ -352,20 +301,22 @@ contract ResilienceIndex is AccessControl, IResilience {
         uint256 periodId = _currentPeriodId;
 
         if (st.registered) {
-            _incrementMemberIrcPillar(member, 0, 250);
-            _incrementMemberIrcPillar(member, 1, 100);
-            _incrementMemberIrcPillar(member, 5, 50);
-            _incrementMemberIcePillar(member, 2, 100);
+            _updateMemberPillar(member, true, 0, 250, true);
+            _updateMemberPillar(member, true, 1, 100, true);
+            _updateMemberPillar(member, true, 5, 50, true);
+            _updateMemberPillar(member, false, 2, 100, true);
         }
 
-        _addIrcPeriodSignal(periodId, geoKey, regionKey, countryKey, 0, 250);
-        _addIrcPeriodSignal(periodId, geoKey, regionKey, countryKey, 1, 100);
-        _addIrcPeriodSignal(periodId, geoKey, regionKey, countryKey, 5, 50);
-        _addIcePeriodSignal(periodId, geoKey, regionKey, countryKey, 2, 100);
+        _updatePeriodSignal(periodId, true, true, geoKey, regionKey, countryKey, 0, 250);
+        _updatePeriodSignal(periodId, true, true, geoKey, regionKey, countryKey, 1, 100);
+        _updatePeriodSignal(periodId, true, true, geoKey, regionKey, countryKey, 5, 50);
+        _updatePeriodSignal(periodId, false, true, geoKey, regionKey, countryKey, 2, 100);
 
         _periodActivities[periodId] += 1;
 
-        _applyCampaignActivitySignals(member, serviceId, firstActivity, periodId, geoKey, regionKey, countryKey);
+        if (address(campaignImpactModule) != address(0)) {
+            campaignImpactModule.onActivityRecorded(member, serviceId, firstActivity, geoKey, regionKey, countryKey);
+        }
 
         emit ActivityRecorded(member, serviceId, geoKey, firstActivity);
     }
@@ -387,15 +338,115 @@ contract ResilienceIndex is AccessControl, IResilience {
         uint256 periodId = _currentPeriodId;
 
         if (_members[member].registered) {
-            _incrementMemberIrcPillar(member, 3, 400);
-            _incrementMemberIrcPillar(member, 1, 100);
+            _updateMemberPillar(member, true, 3, 400, true);
+            _updateMemberPillar(member, true, 1, 100, true);
         }
 
-        _addIrcPeriodSignal(periodId, geoKey, regionKey, countryKey, 3, 400);
-        _addIrcPeriodSignal(periodId, geoKey, regionKey, countryKey, 1, 100);
+        _updatePeriodSignal(periodId, true, true, geoKey, regionKey, countryKey, 3, 400);
+        _updatePeriodSignal(periodId, true, true, geoKey, regionKey, countryKey, 1, 100);
         _periodRealizations[periodId] += 1;
 
         emit RealizationRecorded(member, realizationId, geoKey);
+    }
+
+    /**
+     * @inheritdoc IResilience
+     */
+    function recordEditorialImpact(
+        address structure,
+        uint256 baseSignal,
+        uint16 multiplierBps,
+        GeoLocation calldata location
+    ) external onlyRecorder {
+        (uint256 weighted, bytes32 geoKey) = _recordDeferredImpact(
+            keccak256("EDITORIAL"),
+            structure,
+            true,
+            3,
+            1,
+            3_334,
+            baseSignal,
+            multiplierBps,
+            location
+        );
+        if (weighted > 0) {
+            emit EditorialImpactRecorded(structure, weighted, multiplierBps, geoKey);
+        }
+    }
+
+    /**
+     * @inheritdoc IResilience
+     */
+    function recordDeferredImpact(
+        bytes32 domainId,
+        address beneficiary,
+        bool isIrc,
+        uint8 primaryPillar,
+        uint8 secondaryPillar,
+        uint16 secondaryRatioBps,
+        uint256 baseSignal,
+        uint16 multiplierBps,
+        GeoLocation calldata location
+    ) external onlyRecorder {
+        _recordDeferredImpact(
+            domainId,
+            beneficiary,
+            isIrc,
+            primaryPillar,
+            secondaryPillar,
+            secondaryRatioBps,
+            baseSignal,
+            multiplierBps,
+            location
+        );
+    }
+
+    function _recordDeferredImpact(
+        bytes32 domainId,
+        address beneficiary,
+        bool isIrc,
+        uint8 primaryPillar,
+        uint8 secondaryPillar,
+        uint16 secondaryRatioBps,
+        uint256 baseSignal,
+        uint16 multiplierBps,
+        GeoLocation calldata location
+    ) private returns (uint256 weighted, bytes32 geoKey) {
+        if (beneficiary == address(0) || baseSignal == 0 || multiplierBps == 0) {
+            return (0, bytes32(0));
+        }
+        {
+            uint8 maxPillar = isIrc ? 5 : 3;
+            if (primaryPillar > maxPillar || (secondaryRatioBps > 0 && secondaryPillar > maxPillar)) {
+                return (0, bytes32(0));
+            }
+        }
+
+        weighted = (baseSignal * uint256(multiplierBps)) / BPS_DENOMINATOR;
+        (bytes32 g, bytes32 r, bytes32 c) = _unpackGeo(location);
+        geoKey = g;
+        _applySignal(beneficiary, isIrc, primaryPillar, weighted, g, r, c);
+        if (secondaryRatioBps > 0) {
+            _applySignal(beneficiary, isIrc, secondaryPillar, (weighted * uint256(secondaryRatioBps)) / BPS_DENOMINATOR, g, r, c);
+        }
+
+        emit DeferredImpactRecorded(domainId, beneficiary, isIrc, primaryPillar, weighted, multiplierBps, geoKey);
+    }
+
+    function _applySignal(
+        address beneficiary,
+        bool isIrc,
+        uint8 pillar,
+        uint256 delta,
+        bytes32 geoKey,
+        bytes32 regionKey,
+        bytes32 countryKey
+    ) private {
+        if (delta == 0) return;
+        if (_members[beneficiary].registered) {
+            _updateMemberPillar(beneficiary, isIrc, pillar, delta, true);
+        }
+        _updatePeriodSignal(_currentPeriodId, isIrc, true, geoKey, regionKey, countryKey, pillar, delta);
     }
 
     /**
@@ -413,13 +464,17 @@ contract ResilienceIndex is AccessControl, IResilience {
             kind == ENGAGEMENT_COLLECTIVELY_BOOST ||
             kind == ENGAGEMENT_COUPON_BOOST
         ) {
-            _patronEngaged[member] += amount;
+            if (address(generosityIndex) != address(0)) {
+                generosityIndex.recordEngagedDelta(member, amount, true);
+            }
             if (_members[member].registered && kind != ENGAGEMENT_COUPON_BOOST) {
-                _incrementMemberIrcPillar(member, 1, 50);
-                _incrementMemberIcePillar(member, 2, 50);
+                _updateMemberPillar(member, true, 1, 50, true);
+                _updateMemberPillar(member, false, 2, 50, true);
             }
         } else if (kind == ENGAGEMENT_UNSTAKE || kind == ENGAGEMENT_RECLAIM_SOUTIEN) {
-            _patronEngaged[member] = _patronEngaged[member] > amount ? _patronEngaged[member] - amount : 0;
+            if (address(generosityIndex) != address(0)) {
+                generosityIndex.recordEngagedDelta(member, amount, false);
+            }
         }
 
         bytes32 geoKey = _geoKey(location.countryCode, location.regionCode, location.subdivisionCode);
@@ -437,14 +492,14 @@ contract ResilienceIndex is AccessControl, IResilience {
         GeoLocation calldata patronLocation,
         GeoLocation calldata beneficiaryLocation
     ) external onlyRecorder {
-        if (donatedAmount > 0) {
-            _recordGenerosityDonation(patron, beneficiary, donatedAmount);
+        if (donatedAmount > 0 && address(generosityIndex) != address(0)) {
+            generosityIndex.recordDonation(patron, beneficiary, donatedAmount);
         }
 
         // Beneficiary community support (IRC pillar 4) & network (IRC pillar 2)
         if (_members[beneficiary].registered && totalAmount > 0) {
-            _incrementMemberIrcPillar(beneficiary, 4, 150);
-            _incrementMemberIrcPillar(beneficiary, 2, 100);
+            _updateMemberPillar(beneficiary, true, 4, 150, true);
+            _updateMemberPillar(beneficiary, true, 2, 100, true);
         }
 
         bytes32 patronGeoKey = _geoKey(
@@ -452,29 +507,22 @@ contract ResilienceIndex is AccessControl, IResilience {
             patronLocation.regionCode,
             patronLocation.subdivisionCode
         );
-        bytes32 beneficiaryGeoKey = _geoKey(
-            beneficiaryLocation.countryCode,
-            beneficiaryLocation.regionCode,
-            beneficiaryLocation.subdivisionCode
-        );
+        (bytes32 beneficiaryGeoKey, bytes32 benRegionKey, bytes32 benCountryKey) = _unpackGeo(beneficiaryLocation);
 
         if (totalAmount > 0) {
             uint256 periodId = _currentPeriodId;
-            bytes32 benRegionKey = beneficiaryLocation.regionCode != bytes3(0)
-                ? _regionKey(beneficiaryLocation.countryCode, beneficiaryLocation.regionCode)
-                : bytes32(0);
-            bytes32 benCountryKey = _countryKey(beneficiaryLocation.countryCode);
-            _addIrcPeriodSignal(periodId, beneficiaryGeoKey, benRegionKey, benCountryKey, 4, 150);
-            _addIrcPeriodSignal(periodId, beneficiaryGeoKey, benRegionKey, benCountryKey, 2, 100);
-            _applyCampaignDonationOrientation(
-                patron,
-                beneficiary,
-                periodId,
-                patronLocation,
-                beneficiaryGeoKey,
-                benRegionKey,
-                benCountryKey
-            );
+            _updatePeriodSignal(periodId, true, true, beneficiaryGeoKey, benRegionKey, benCountryKey, 4, 150);
+            _updatePeriodSignal(periodId, true, true, beneficiaryGeoKey, benRegionKey, benCountryKey, 2, 100);
+            if (address(campaignImpactModule) != address(0)) {
+                campaignImpactModule.onDonationRecorded(
+                    patron,
+                    beneficiary,
+                    patronLocation,
+                    beneficiaryGeoKey,
+                    benRegionKey,
+                    benCountryKey
+                );
+            }
         }
 
         emit DonationRecorded(patron, beneficiary, donatedAmount, totalAmount, patronGeoKey, beneficiaryGeoKey);
@@ -507,12 +555,12 @@ contract ResilienceIndex is AccessControl, IResilience {
         _targetGeoSupportCount[target][geoKey] += 1;
 
         if (_members[target].registered) {
-            _incrementMemberIrcPillar(target, 4, supportDelta);
-            _incrementMemberIrcPillar(target, targetKind == 1 ? 3 : 2, secondaryDelta);
+            _updateMemberPillar(target, true, 4, supportDelta, true);
+            _updateMemberPillar(target, true, targetKind == 1 ? 3 : 2, secondaryDelta, true);
         }
 
-        _addIrcPeriodSignal(periodId, geoKey, regionKey, countryKey, 4, supportDelta);
-        _addIrcPeriodSignal(periodId, geoKey, regionKey, countryKey, targetKind == 1 ? 3 : 2, secondaryDelta);
+        _updatePeriodSignal(periodId, true, true, geoKey, regionKey, countryKey, 4, supportDelta);
+        _updatePeriodSignal(periodId, true, true, geoKey, regionKey, countryKey, targetKind == 1 ? 3 : 2, secondaryDelta);
 
         emit CouponSupportRecorded(target, couponId, amount, targetKind, geoKey);
     }
@@ -528,17 +576,9 @@ contract ResilienceIndex is AccessControl, IResilience {
         GeoLocation calldata location
     ) external onlyRecorder {
         uint256 periodId = _currentPeriodId;
-        uint256 financialDelta;
-        uint256 reliabilityDelta = 75;
-
         // Financial ICE pillar is strictly capped per event and per period
-        {
-            uint256 rawDelta = _computeCappedDelta(amount, iceFinancialCapPerContribution);
-            uint256 accrued = _periodIceFinancialAccrued[periodId][contributor];
-            uint256 remainingPeriodCap = accrued >= iceFinancialCapPerPeriod ? 0 : iceFinancialCapPerPeriod - accrued;
-            financialDelta = rawDelta > remainingPeriodCap ? remainingPeriodCap : rawDelta;
-            _periodIceFinancialAccrued[periodId][contributor] = accrued + financialDelta;
-        }
+        uint256 financialDelta = _accrueCappedIceFinancial(periodId, contributor, amount);
+        uint256 reliabilityDelta = 75;
 
         _couponIceDeltas[contributionRef] = DeltaRecord({
             recorded: true,
@@ -548,19 +588,13 @@ contract ResilienceIndex is AccessControl, IResilience {
         });
 
         if (_members[contributor].registered) {
-            _incrementMemberIcePillar(contributor, 0, financialDelta);
-            _incrementMemberIcePillar(contributor, 3, reliabilityDelta);
+            _updateMemberPillar(contributor, false, 0, financialDelta, true);
+            _updateMemberPillar(contributor, false, 3, reliabilityDelta, true);
         }
 
-        bytes32 geoKey = _geoKey(location.countryCode, location.regionCode, location.subdivisionCode);
-        {
-            bytes32 regionKey = location.regionCode != bytes3(0)
-                ? _regionKey(location.countryCode, location.regionCode)
-                : bytes32(0);
-            bytes32 countryKey = _countryKey(location.countryCode);
-            _addIcePeriodSignal(periodId, geoKey, regionKey, countryKey, 0, financialDelta);
-            _addIcePeriodSignal(periodId, geoKey, regionKey, countryKey, 3, reliabilityDelta);
-        }
+        (bytes32 geoKey, bytes32 regionKey, bytes32 countryKey) = _unpackGeo(location);
+        _updatePeriodSignal(periodId, false, true, geoKey, regionKey, countryKey, 0, financialDelta);
+        _updatePeriodSignal(periodId, false, true, geoKey, regionKey, countryKey, 3, reliabilityDelta);
 
         emit ContributionRecorded(contributor, contributionRef, amount, kind, geoKey);
     }
@@ -592,13 +626,13 @@ contract ResilienceIndex is AccessControl, IResilience {
         }
 
         if (_members[target].registered) {
-            _decrementMemberIrcPillar(target, 4, rec.primaryDelta);
-            _decrementMemberIrcPillar(target, targetKind == 1 ? 3 : 2, rec.secondaryDelta);
+            _updateMemberPillar(target, true, 4, rec.primaryDelta, false);
+            _updateMemberPillar(target, true, targetKind == 1 ? 3 : 2, rec.secondaryDelta, false);
         }
 
         // Reversal applies strictly to the current active period, leaving closed snapshots immutable
-        _subIrcPeriodSignal(periodId, geoKey, regionKey, countryKey, 4, rec.primaryDelta);
-        _subIrcPeriodSignal(periodId, geoKey, regionKey, countryKey, targetKind == 1 ? 3 : 2, rec.secondaryDelta);
+        _updatePeriodSignal(periodId, true, false, geoKey, regionKey, countryKey, 4, rec.primaryDelta);
+        _updatePeriodSignal(periodId, true, false, geoKey, regionKey, countryKey, targetKind == 1 ? 3 : 2, rec.secondaryDelta);
 
         emit CouponImpactCorrected(target, couponId, true, geoKey);
     }
@@ -626,12 +660,12 @@ contract ResilienceIndex is AccessControl, IResilience {
         uint256 periodId = _currentPeriodId;
 
         if (_members[contributor].registered) {
-            _decrementMemberIcePillar(contributor, 0, rec.primaryDelta);
-            _decrementMemberIcePillar(contributor, 3, rec.secondaryDelta);
+            _updateMemberPillar(contributor, false, 0, rec.primaryDelta, false);
+            _updateMemberPillar(contributor, false, 3, rec.secondaryDelta, false);
         }
 
-        _subIcePeriodSignal(periodId, geoKey, regionKey, countryKey, 0, rec.primaryDelta);
-        _subIcePeriodSignal(periodId, geoKey, regionKey, countryKey, 3, rec.secondaryDelta);
+        _updatePeriodSignal(periodId, false, false, geoKey, regionKey, countryKey, 0, rec.primaryDelta);
+        _updatePeriodSignal(periodId, false, false, geoKey, regionKey, countryKey, 3, rec.secondaryDelta);
 
         emit CouponImpactCorrected(contributor, contributionRef, false, geoKey);
     }
@@ -662,6 +696,86 @@ contract ResilienceIndex is AccessControl, IResilience {
     }
 
     /**
+     * @notice Wires the isolated GenerosityIndex module (DAO or admin).
+     */
+    function setGenerosityIndex(address generosityIndex_) external {
+        if (!hasRole(DEFAULT_ADMIN_ROLE, msg.sender) && !hasRole(DAO_ROLE, msg.sender)) {
+            revert UnauthorizedCaller(msg.sender);
+        }
+        if (generosityIndex_ == address(0)) {
+            revert ZeroAddressNotAllowed();
+        }
+        generosityIndex = IGenerosityIndex(generosityIndex_);
+    }
+
+    /**
+     * @notice Wires the isolated CampaignImpactModule adapter (DAO or admin).
+     */
+    function setCampaignImpactModule(address campaignImpactModule_) external {
+        if (!hasRole(DEFAULT_ADMIN_ROLE, msg.sender) && !hasRole(DAO_ROLE, msg.sender)) {
+            revert UnauthorizedCaller(msg.sender);
+        }
+        if (campaignImpactModule_ == address(0)) {
+            revert ZeroAddressNotAllowed();
+        }
+        campaignImpactModule = ICampaignImpactModule(campaignImpactModule_);
+    }
+
+    /**
+     * @notice Generic pillar signal primitive invoked by modular extensions (e.g. CampaignImpactModule).
+     */
+    function applyPillarSignal(
+        address member,
+        bool isIrc,
+        bool isAdd,
+        uint256 pillar,
+        uint256 delta,
+        bytes32 geoKey,
+        bytes32 regionKey,
+        bytes32 countryKey
+    ) external onlyRecorder {
+        if (member != address(0) && _members[member].registered) {
+            _updateMemberPillar(member, isIrc, pillar, delta, isAdd);
+        }
+        _updatePeriodSignal(_currentPeriodId, isIrc, isAdd, geoKey, regionKey, countryKey, pillar, delta);
+    }
+
+    /**
+     * @notice Accrues capped period ICE financial delta for modular extensions.
+     */
+    function accrueCappedIceFinancial(address account, uint256 amount) external onlyRecorder returns (uint256) {
+        return _accrueCappedIceFinancial(_currentPeriodId, account, amount);
+    }
+
+    /**
+     * @notice Returns core member metadata for modular extensions.
+     */
+    function getMemberMeta(
+        address member
+    )
+        external
+        view
+        returns (
+            bool registered,
+            MemberType memberType,
+            address sponsor,
+            bytes32 geoKey,
+            bytes32 regionKey,
+            bytes32 countryKey
+        )
+    {
+        MemberResilienceState storage st = _members[member];
+        return (
+            st.registered,
+            st.memberType,
+            _memberSponsor[member],
+            _memberGeoKey[member],
+            _memberRegionKey[member],
+            _memberCountryKey[member]
+        );
+    }
+
+    /**
      * @inheritdoc IResilience
      */
     function recordCampaignHosting(
@@ -670,34 +784,10 @@ contract ResilienceIndex is AccessControl, IResilience {
         bytes32 actionId,
         GeoLocation calldata location
     ) external onlyRecorder {
-        if (host == address(0)) {
-            revert ZeroAddressNotAllowed();
+        if (address(campaignImpactModule) == address(0)) {
+            return;
         }
-        if (_recordedHostingActions[actionId]) {
-            revert CampaignActionAlreadyRecorded(actionId);
-        }
-        _recordedHostingActions[actionId] = true;
-
-        (bytes32 geoKey, bytes32 regionKey, bytes32 countryKey) = _unpackGeo(location);
-        uint256 periodId = _currentPeriodId;
-
-        if (_members[host].registered) {
-            // Activates ICE pillar 1 (Non-financial contribution: training, workshops, conferences, Web3 game)
-            _incrementMemberIcePillar(host, 1, 250);
-            _incrementMemberIcePillar(host, 3, 75);
-            _incrementMemberIrcPillar(host, 2, 150);
-            _incrementMemberIrcPillar(host, 3, 250);
-        }
-
-        _addIcePeriodAndCampaign(periodId, campaignId, geoKey, regionKey, countryKey, 1, 250);
-        _addIcePeriodAndCampaign(periodId, campaignId, geoKey, regionKey, countryKey, 3, 75);
-        _addIrcPeriodAndCampaign(periodId, campaignId, geoKey, regionKey, countryKey, 2, 150);
-        _addIrcPeriodAndCampaign(periodId, campaignId, geoKey, regionKey, countryKey, 3, 250);
-
-        if (campaignId > 0 && address(campaignManager) != address(0)) {
-            try campaignManager.onEducationHosting(campaignId) {} catch {}
-        }
-
+        bytes32 geoKey = campaignImpactModule.recordCampaignHosting(host, campaignId, actionId, location);
         emit CampaignHostingRecorded(host, campaignId, actionId, geoKey);
     }
 
@@ -705,31 +795,16 @@ contract ResilienceIndex is AccessControl, IResilience {
      * @inheritdoc IResilience
      */
     function recordDaoThresholdReached(address structure, GeoLocation calldata location) external onlyRecorder {
-        if (address(campaignManager) == address(0)) {
+        if (address(campaignImpactModule) == address(0)) {
             return;
         }
-        uint256 cId = campaignManager.activeCampaignId();
-        if (cId == 0) {
-            return;
+        (bool recorded, uint256 cId, bytes32 geoKey) = campaignImpactModule.recordDaoThresholdReached(
+            structure,
+            location
+        );
+        if (recorded) {
+            emit CampaignDaoThresholdRecorded(structure, cId, geoKey);
         }
-        MemberResilienceState storage st = _members[structure];
-        if (!st.registered || !_isDaoTargetType(st.memberType)) {
-            return;
-        }
-        if (!campaignManager.onDaoThresholdReached(cId, structure)) {
-            return;
-        }
-
-        (bytes32 geoKey, bytes32 regionKey, bytes32 countryKey) = _unpackGeo(location);
-        uint256 periodId = _currentPeriodId;
-
-        _incrementMemberIrcPillar(structure, 1, 200);
-        _incrementMemberIrcPillar(structure, 5, 200);
-
-        _addIrcPeriodAndCampaign(periodId, cId, geoKey, regionKey, countryKey, 1, 200);
-        _addIrcPeriodAndCampaign(periodId, cId, geoKey, regionKey, countryKey, 5, 200);
-
-        emit CampaignDaoThresholdRecorded(structure, cId, geoKey);
     }
 
     /**
@@ -744,33 +819,18 @@ contract ResilienceIndex is AccessControl, IResilience {
         GeoLocation calldata buyerLoc,
         GeoLocation calldata targetLoc
     ) external onlyRecorder {
-        uint256 periodId = _currentPeriodId;
-        CampaignCouponDeltaRecord storage rec = _campaignCouponDeltas[couponId];
-
-        {
-            uint256 rawDelta = _computeCappedDelta(fiatAmountEur, iceFinancialCapPerContribution);
-            uint256 accrued = _periodIceFinancialAccrued[periodId][buyer];
-            uint256 remainingCap = accrued >= iceFinancialCapPerPeriod ? 0 : iceFinancialCapPerPeriod - accrued;
-            uint256 financialDelta = rawDelta > remainingCap ? remainingCap : rawDelta;
-            _periodIceFinancialAccrued[periodId][buyer] = accrued + financialDelta;
-
-            uint256 orientationDelta = (boostTarget != address(0) &&
-                _isOrientationBonusEligible(campaignId, boostTarget))
-                ? 100
-                : 0;
-
-            rec.recorded = true;
-            rec.corrected = false;
-            rec.buyerFinancialDelta = financialDelta;
-            rec.buyerReliabilityDelta = 75;
-            rec.buyerOrientationDelta = orientationDelta;
-            rec.ircSupportDelta = _computeCappedDelta(fiatAmountEur, ircCouponSignalCap);
-            rec.targetOrientationDelta = orientationDelta;
+        if (address(campaignImpactModule) == address(0)) {
+            return;
         }
-
-        bytes32 iceGeoKey = _applyCampaignCouponIce(campaignId, periodId, buyer, rec, buyerLoc);
-        bytes32 ircGeoKey = _applyCampaignCouponIrc(campaignId, periodId, boostTarget, rec, targetLoc);
-
+        (bytes32 ircGeoKey, bytes32 iceGeoKey) = campaignImpactModule.recordCampaignCoupon(
+            campaignId,
+            buyer,
+            boostTarget,
+            couponId,
+            fiatAmountEur,
+            buyerLoc,
+            targetLoc
+        );
         emit CampaignCouponRecorded(campaignId, buyer, boostTarget, couponId, ircGeoKey, iceGeoKey);
     }
 
@@ -785,21 +845,12 @@ contract ResilienceIndex is AccessControl, IResilience {
         GeoLocation calldata buyerLoc,
         GeoLocation calldata targetLoc
     ) external onlyRecorder {
-        CampaignCouponDeltaRecord storage rec = _campaignCouponDeltas[couponId];
-        if (!rec.recorded) {
+        if (address(campaignImpactModule) == address(0)) {
             return;
         }
-        if (rec.corrected) {
-            revert CouponAlreadyCorrected(couponId);
+        if (campaignImpactModule.correctCampaignCoupon(campaignId, buyer, boostTarget, couponId, buyerLoc, targetLoc)) {
+            emit CampaignCouponCorrected(campaignId, buyer, boostTarget, couponId);
         }
-        rec.corrected = true;
-
-        uint256 periodId = _currentPeriodId;
-
-        _reverseCampaignCouponIce(campaignId, periodId, buyer, rec, buyerLoc);
-        _reverseCampaignCouponIrc(campaignId, periodId, boostTarget, rec, targetLoc);
-
-        emit CampaignCouponCorrected(campaignId, buyer, boostTarget, couponId);
     }
 
     /**
@@ -889,9 +940,9 @@ contract ResilienceIndex is AccessControl, IResilience {
         uint16 bonusCapBps,
         uint16 maxBeneficiaryShareBps_
     ) external onlyRole(DEFAULT_ADMIN_ROLE) {
-        generosityFactorK = factorK;
-        generosityBonusCapBps = bonusCapBps;
-        maxBeneficiaryShareBps = maxBeneficiaryShareBps_;
+        if (address(generosityIndex) != address(0)) {
+            generosityIndex.setGenerosityParams(factorK, bonusCapBps, maxBeneficiaryShareBps_);
+        }
         formulaVersion += 1;
         emit GenerosityParamsUpdated(factorK, bonusCapBps, maxBeneficiaryShareBps_);
     }
@@ -956,57 +1007,7 @@ contract ResilienceIndex is AccessControl, IResilience {
      * @inheritdoc IResilience
      */
     function getGenerosityBonusBps(address patron) public view returns (uint256) {
-        uint256 engaged = _patronEngaged[patron];
-        if (engaged == 0) {
-            return 0;
-        }
-
-        uint256 given = _totalDonatedGiven[patron];
-        uint256 received = _totalDonatedReceived[patron];
-        if (given <= received) {
-            return 0;
-        }
-        uint256 netDonations = given - received;
-
-        // Neutralize any explicit mutual loop remainder not already cancelled
-        uint256 mutual = _mutualNeutralized[patron];
-        if (given > mutual) {
-            uint256 nonMutualGiven = given - mutual;
-            if (nonMutualGiven < netDonations) {
-                netDonations = nonMutualGiven;
-            }
-        } else {
-            return 0;
-        }
-
-        // Enforce diversity cap on the top single beneficiary
-        address topBen = _topBeneficiary[patron];
-        if (topBen != address(0) && maxBeneficiaryShareBps < BPS_DENOMINATOR) {
-            uint256 rawPair = _donatedPair[patron][topBen];
-            uint256 revPair = _donatedPair[topBen][patron];
-            uint256 netPair = rawPair > revPair ? rawPair - revPair : 0;
-            uint256 pairCap = (engaged * maxBeneficiaryShareBps) / BPS_DENOMINATOR;
-            if (netPair > pairCap) {
-                uint256 excess = netPair - pairCap;
-                netDonations = netDonations > excess ? netDonations - excess : 0;
-            }
-        }
-
-        if (netDonations == 0) {
-            return 0;
-        }
-        if (netDonations > engaged) {
-            netDonations = engaged;
-        }
-
-        uint256 ratioBps = (netDonations * BPS_DENOMINATOR) / engaged;
-        uint256 bonus = (generosityFactorK * ratioBps * ratioBps) /
-            (uint256(BPS_DENOMINATOR) * uint256(BPS_DENOMINATOR));
-
-        if (bonus > generosityBonusCapBps) {
-            return generosityBonusCapBps;
-        }
-        return bonus;
+        return address(generosityIndex) == address(0) ? 0 : generosityIndex.getGenerosityBonusBps(patron);
     }
 
     /**
@@ -1032,9 +1033,7 @@ contract ResilienceIndex is AccessControl, IResilience {
         bytes3 regionCode,
         bytes3 subdivisionCode
     ) external view returns (uint256[6] memory) {
-        if (!_snapshots[snapshotId].exists) {
-            revert InvalidSnapshotId(snapshotId);
-        }
+        _requireSnapshot(snapshotId);
         return _ircGeoPillars[snapshotId][_geoKey(countryCode, regionCode, subdivisionCode)];
     }
 
@@ -1047,9 +1046,7 @@ contract ResilienceIndex is AccessControl, IResilience {
         bytes3 regionCode,
         bytes3 subdivisionCode
     ) external view returns (uint256[4] memory) {
-        if (!_snapshots[snapshotId].exists) {
-            revert InvalidSnapshotId(snapshotId);
-        }
+        _requireSnapshot(snapshotId);
         return _iceGeoPillars[snapshotId][_geoKey(countryCode, regionCode, subdivisionCode)];
     }
 
@@ -1062,10 +1059,7 @@ contract ResilienceIndex is AccessControl, IResilience {
         bytes3 regionCode,
         bytes3 subdivisionCode
     ) external view returns (uint256) {
-        SnapshotData storage snap = _snapshots[snapshotId];
-        if (!snap.exists) {
-            revert InvalidSnapshotId(snapshotId);
-        }
+        SnapshotData storage snap = _requireSnapshot(snapshotId);
         return
             _computeWeightedIrcScore(
                 _ircGeoPillars[snapshotId][_geoKey(countryCode, regionCode, subdivisionCode)],
@@ -1082,10 +1076,7 @@ contract ResilienceIndex is AccessControl, IResilience {
         bytes3 regionCode,
         bytes3 subdivisionCode
     ) external view returns (uint256) {
-        SnapshotData storage snap = _snapshots[snapshotId];
-        if (!snap.exists) {
-            revert InvalidSnapshotId(snapshotId);
-        }
+        SnapshotData storage snap = _requireSnapshot(snapshotId);
         return
             _computeWeightedIceScore(
                 _iceGeoPillars[snapshotId][_geoKey(countryCode, regionCode, subdivisionCode)],
@@ -1101,9 +1092,7 @@ contract ResilienceIndex is AccessControl, IResilience {
         bytes2 countryCode,
         bytes3 regionCode
     ) external view returns (uint256[6] memory) {
-        if (!_snapshots[snapshotId].exists) {
-            revert InvalidSnapshotId(snapshotId);
-        }
+        _requireSnapshot(snapshotId);
         return _ircRegionPillars[snapshotId][_regionKey(countryCode, regionCode)];
     }
 
@@ -1115,9 +1104,7 @@ contract ResilienceIndex is AccessControl, IResilience {
         bytes2 countryCode,
         bytes3 regionCode
     ) external view returns (uint256[4] memory) {
-        if (!_snapshots[snapshotId].exists) {
-            revert InvalidSnapshotId(snapshotId);
-        }
+        _requireSnapshot(snapshotId);
         return _iceRegionPillars[snapshotId][_regionKey(countryCode, regionCode)];
     }
 
@@ -1129,10 +1116,7 @@ contract ResilienceIndex is AccessControl, IResilience {
         bytes2 countryCode,
         bytes3 regionCode
     ) external view returns (uint256) {
-        SnapshotData storage snap = _snapshots[snapshotId];
-        if (!snap.exists) {
-            revert InvalidSnapshotId(snapshotId);
-        }
+        SnapshotData storage snap = _requireSnapshot(snapshotId);
         return _computeWeightedIrcScore(_ircRegionPillars[snapshotId][_regionKey(countryCode, regionCode)], snap.ircWeights);
     }
 
@@ -1144,10 +1128,7 @@ contract ResilienceIndex is AccessControl, IResilience {
         bytes2 countryCode,
         bytes3 regionCode
     ) external view returns (uint256) {
-        SnapshotData storage snap = _snapshots[snapshotId];
-        if (!snap.exists) {
-            revert InvalidSnapshotId(snapshotId);
-        }
+        SnapshotData storage snap = _requireSnapshot(snapshotId);
         return _computeWeightedIceScore(_iceRegionPillars[snapshotId][_regionKey(countryCode, regionCode)], snap.iceWeights);
     }
 
@@ -1155,10 +1136,7 @@ contract ResilienceIndex is AccessControl, IResilience {
      * @inheritdoc IResilience
      */
     function getIrcCountryScore(uint256 snapshotId, bytes2 countryCode) external view returns (uint256) {
-        SnapshotData storage snap = _snapshots[snapshotId];
-        if (!snap.exists) {
-            revert InvalidSnapshotId(snapshotId);
-        }
+        SnapshotData storage snap = _requireSnapshot(snapshotId);
         return _computeWeightedIrcScore(_ircCountryPillars[snapshotId][_countryKey(countryCode)], snap.ircWeights);
     }
 
@@ -1166,10 +1144,7 @@ contract ResilienceIndex is AccessControl, IResilience {
      * @inheritdoc IResilience
      */
     function getIceCountryScore(uint256 snapshotId, bytes2 countryCode) external view returns (uint256) {
-        SnapshotData storage snap = _snapshots[snapshotId];
-        if (!snap.exists) {
-            revert InvalidSnapshotId(snapshotId);
-        }
+        SnapshotData storage snap = _requireSnapshot(snapshotId);
         return _computeWeightedIceScore(_iceCountryPillars[snapshotId][_countryKey(countryCode)], snap.iceWeights);
     }
 
@@ -1197,10 +1172,7 @@ contract ResilienceIndex is AccessControl, IResilience {
             uint256 totalRealizations
         )
     {
-        SnapshotData storage snap = _snapshots[snapshotId];
-        if (!snap.exists) {
-            revert InvalidSnapshotId(snapshotId);
-        }
+        SnapshotData storage snap = _requireSnapshot(snapshotId);
         return (
             snap.timestamp,
             snap.formulaVersion,
@@ -1253,39 +1225,7 @@ contract ResilienceIndex is AccessControl, IResilience {
      * @inheritdoc IResilience
      */
     function getNetDonationsOf(address patron) external view returns (uint256) {
-        uint256 given = _totalDonatedGiven[patron];
-        uint256 received = _totalDonatedReceived[patron];
-        return given > received ? given - received : 0;
-    }
-
-    /**
-     * @notice Updates O(1) generosity accounting, reciprocal neutralization, and top-beneficiary tracking.
-     * @param patron Supporting patron address.
-     * @param beneficiary Supported beneficiary address.
-     * @param donatedAmount Donated portion in ALZE.
-     */
-    function _recordGenerosityDonation(address patron, address beneficiary, uint256 donatedAmount) private {
-        uint256 oldPatronToBen = _donatedPair[patron][beneficiary];
-        uint256 benToPatron = _donatedPair[beneficiary][patron];
-        uint256 newPatronToBen = oldPatronToBen + donatedAmount;
-
-        uint256 prevMutual = oldPatronToBen < benToPatron ? oldPatronToBen : benToPatron;
-        uint256 newMutual = newPatronToBen < benToPatron ? newPatronToBen : benToPatron;
-        uint256 deltaMutual = newMutual - prevMutual;
-
-        _donatedPair[patron][beneficiary] = newPatronToBen;
-        _totalDonatedGiven[patron] += donatedAmount;
-        _totalDonatedReceived[beneficiary] += donatedAmount;
-
-        if (deltaMutual > 0) {
-            _mutualNeutralized[patron] += deltaMutual;
-            _mutualNeutralized[beneficiary] += deltaMutual;
-        }
-
-        address currentTop = _topBeneficiary[patron];
-        if (currentTop == address(0) || newPatronToBen > _donatedPair[patron][currentTop]) {
-            _topBeneficiary[patron] = beneficiary;
-        }
+        return address(generosityIndex) == address(0) ? 0 : generosityIndex.getNetDonationsOf(patron);
     }
 
     /**
@@ -1318,136 +1258,86 @@ contract ResilienceIndex is AccessControl, IResilience {
         return keccak256(abi.encode(countryCode));
     }
 
-    /**
-     * @notice Increments a member's IRC pillar (capped at 10,000) and global IRC accumulator.
-     * @param member Member address.
-     * @param pillar Pillar index (0..5).
-     * @param delta Points to add.
-     */
-    function _incrementMemberIrcPillar(address member, uint256 pillar, uint256 delta) private {
-        uint256 updated = _members[member].ircPillars[pillar] + delta;
-        _members[member].ircPillars[pillar] = updated > BPS_DENOMINATOR ? BPS_DENOMINATOR : updated;
-        _globalIrcPillars[pillar] += delta;
+    function _requireSnapshot(uint256 snapshotId) private view returns (SnapshotData storage snap) {
+        snap = _snapshots[snapshotId];
+        if (!snap.exists) {
+            revert InvalidSnapshotId(snapshotId);
+        }
     }
 
-    /**
-     * @notice Decrements a member's IRC pillar and global IRC accumulator with zero saturation.
-     * @param member Member address.
-     * @param pillar Pillar index (0..5).
-     * @param delta Points to subtract.
-     */
-    function _decrementMemberIrcPillar(address member, uint256 pillar, uint256 delta) private {
-        uint256 current = _members[member].ircPillars[pillar];
-        _members[member].ircPillars[pillar] = current > delta ? current - delta : 0;
-        uint256 gCurrent = _globalIrcPillars[pillar];
-        _globalIrcPillars[pillar] = gCurrent > delta ? gCurrent - delta : 0;
+    function _moveStock(
+        mapping(bytes32 => uint256) storage stock,
+        bytes32 oldKey,
+        bytes32 newKey,
+        bool checkZero
+    ) private {
+        if ((!checkZero || oldKey != bytes32(0)) && stock[oldKey] > 0) {
+            stock[oldKey] -= 1;
+        }
+        if (!checkZero || newKey != bytes32(0)) {
+            stock[newKey] += 1;
+        }
     }
 
-    /**
-     * @notice Increments a member's ICE pillar (capped at 10,000) and global ICE accumulator.
-     * @param member Member address.
-     * @param pillar Pillar index (0..3).
-     * @param delta Points to add.
-     */
-    function _incrementMemberIcePillar(address member, uint256 pillar, uint256 delta) private {
-        uint256 updated = _members[member].icePillars[pillar] + delta;
-        _members[member].icePillars[pillar] = updated > BPS_DENOMINATOR ? BPS_DENOMINATOR : updated;
-        _globalIcePillars[pillar] += delta;
-    }
-
-    /**
-     * @notice Decrements a member's ICE pillar and global ICE accumulator with zero saturation.
-     * @param member Member address.
-     * @param pillar Pillar index (0..3).
-     * @param delta Points to subtract.
-     */
-    function _decrementMemberIcePillar(address member, uint256 pillar, uint256 delta) private {
-        uint256 current = _members[member].icePillars[pillar];
-        _members[member].icePillars[pillar] = current > delta ? current - delta : 0;
-        uint256 gCurrent = _globalIcePillars[pillar];
-        _globalIcePillars[pillar] = gCurrent > delta ? gCurrent - delta : 0;
-    }
-
-    /**
-     * @notice Adds an IRC signal directly to period territorial, regional, and national accumulators in O(1).
-     */
-    function _addIrcPeriodSignal(
+    function _accrueCappedIceFinancial(
         uint256 periodId,
+        address account,
+        uint256 amount
+    ) private returns (uint256 financialDelta) {
+        uint256 rawDelta = _computeCappedDelta(amount, iceFinancialCapPerContribution);
+        uint256 accrued = _periodIceFinancialAccrued[periodId][account];
+        uint256 remainingCap = accrued >= iceFinancialCapPerPeriod ? 0 : iceFinancialCapPerPeriod - accrued;
+        financialDelta = rawDelta > remainingCap ? remainingCap : rawDelta;
+        _periodIceFinancialAccrued[periodId][account] = accrued + financialDelta;
+    }
+
+    function _applySaturatedDelta(uint256 current, uint256 delta, bool isAdd, bool capBps) private pure returns (uint256) {
+        if (isAdd) {
+            uint256 updated = current + delta;
+            return (capBps && updated > BPS_DENOMINATOR) ? BPS_DENOMINATOR : updated;
+        }
+        return current > delta ? current - delta : 0;
+    }
+
+    /**
+     * @notice Updates a member's IRC or ICE pillar (capped at 10,000 on add, zero-saturated on sub) and global accumulator.
+     */
+    function _updateMemberPillar(address member, bool isIrc, uint256 pillar, uint256 delta, bool isAdd) private {
+        if (isIrc) {
+            _members[member].ircPillars[pillar] = _applySaturatedDelta(_members[member].ircPillars[pillar], delta, isAdd, true);
+            _globalIrcPillars[pillar] = _applySaturatedDelta(_globalIrcPillars[pillar], delta, isAdd, false);
+        } else {
+            _members[member].icePillars[pillar] = _applySaturatedDelta(_members[member].icePillars[pillar], delta, isAdd, true);
+            _globalIcePillars[pillar] = _applySaturatedDelta(_globalIcePillars[pillar], delta, isAdd, false);
+        }
+    }
+
+    /**
+     * @notice Adds or subtracts an IRC/ICE signal across period territorial, regional, and national accumulators in O(1).
+     */
+    function _updatePeriodSignal(
+        uint256 periodId,
+        bool isIrc,
+        bool isAdd,
         bytes32 geoKey,
         bytes32 regionKey,
         bytes32 countryKey,
         uint256 pillar,
         uint256 delta
     ) private {
-        _ircGeoPillars[periodId][geoKey][pillar] += delta;
-        if (regionKey != bytes32(0)) {
-            _ircRegionPillars[periodId][regionKey][pillar] += delta;
+        if (isIrc) {
+            _ircGeoPillars[periodId][geoKey][pillar] = _applySaturatedDelta(_ircGeoPillars[periodId][geoKey][pillar], delta, isAdd, false);
+            if (regionKey != bytes32(0)) {
+                _ircRegionPillars[periodId][regionKey][pillar] = _applySaturatedDelta(_ircRegionPillars[periodId][regionKey][pillar], delta, isAdd, false);
+            }
+            _ircCountryPillars[periodId][countryKey][pillar] = _applySaturatedDelta(_ircCountryPillars[periodId][countryKey][pillar], delta, isAdd, false);
+        } else {
+            _iceGeoPillars[periodId][geoKey][pillar] = _applySaturatedDelta(_iceGeoPillars[periodId][geoKey][pillar], delta, isAdd, false);
+            if (regionKey != bytes32(0)) {
+                _iceRegionPillars[periodId][regionKey][pillar] = _applySaturatedDelta(_iceRegionPillars[periodId][regionKey][pillar], delta, isAdd, false);
+            }
+            _iceCountryPillars[periodId][countryKey][pillar] = _applySaturatedDelta(_iceCountryPillars[periodId][countryKey][pillar], delta, isAdd, false);
         }
-        _ircCountryPillars[periodId][countryKey][pillar] += delta;
-    }
-
-    /**
-     * @notice Subtracts an IRC signal from period territorial, regional, and national accumulators with zero saturation.
-     */
-    function _subIrcPeriodSignal(
-        uint256 periodId,
-        bytes32 geoKey,
-        bytes32 regionKey,
-        bytes32 countryKey,
-        uint256 pillar,
-        uint256 delta
-    ) private {
-        uint256 geoCur = _ircGeoPillars[periodId][geoKey][pillar];
-        _ircGeoPillars[periodId][geoKey][pillar] = geoCur > delta ? geoCur - delta : 0;
-
-        if (regionKey != bytes32(0)) {
-            uint256 regCur = _ircRegionPillars[periodId][regionKey][pillar];
-            _ircRegionPillars[periodId][regionKey][pillar] = regCur > delta ? regCur - delta : 0;
-        }
-
-        uint256 countryCur = _ircCountryPillars[periodId][countryKey][pillar];
-        _ircCountryPillars[periodId][countryKey][pillar] = countryCur > delta ? countryCur - delta : 0;
-    }
-
-    /**
-     * @notice Adds an ICE signal directly to period territorial, regional, and national accumulators in O(1).
-     */
-    function _addIcePeriodSignal(
-        uint256 periodId,
-        bytes32 geoKey,
-        bytes32 regionKey,
-        bytes32 countryKey,
-        uint256 pillar,
-        uint256 delta
-    ) private {
-        _iceGeoPillars[periodId][geoKey][pillar] += delta;
-        if (regionKey != bytes32(0)) {
-            _iceRegionPillars[periodId][regionKey][pillar] += delta;
-        }
-        _iceCountryPillars[periodId][countryKey][pillar] += delta;
-    }
-
-    /**
-     * @notice Subtracts an ICE signal from period territorial, regional, and national accumulators with zero saturation.
-     */
-    function _subIcePeriodSignal(
-        uint256 periodId,
-        bytes32 geoKey,
-        bytes32 regionKey,
-        bytes32 countryKey,
-        uint256 pillar,
-        uint256 delta
-    ) private {
-        uint256 geoCur = _iceGeoPillars[periodId][geoKey][pillar];
-        _iceGeoPillars[periodId][geoKey][pillar] = geoCur > delta ? geoCur - delta : 0;
-
-        if (regionKey != bytes32(0)) {
-            uint256 regCur = _iceRegionPillars[periodId][regionKey][pillar];
-            _iceRegionPillars[periodId][regionKey][pillar] = regCur > delta ? regCur - delta : 0;
-        }
-
-        uint256 countryCur = _iceCountryPillars[periodId][countryKey][pillar];
-        _iceCountryPillars[periodId][countryKey][pillar] = countryCur > delta ? countryCur - delta : 0;
     }
 
     /**
@@ -1466,307 +1356,40 @@ contract ResilienceIndex is AccessControl, IResilience {
     }
 
     /**
-     * @notice Computes weighted IRC score from 6 pillars and weights in BPS.
-     * @param pillars 6-element pillar array.
-     * @param weights 6-element weight array summing to 10,000.
-     * @return Weighted score in BPS (0..10,000).
+     * @notice Computes weighted IRC score from 6 storage pillars and weights in BPS.
      */
     function _computeWeightedIrcScore(
-        uint256[6] memory pillars,
-        uint16[6] memory weights
-    ) private pure returns (uint256) {
+        uint256[6] storage pillars,
+        uint16[6] storage weights
+    ) private view returns (uint256) {
         uint256 weightedSum = 0;
         for (uint256 i = 0; i < 6; ++i) {
-            uint256 p = pillars[i] > BPS_DENOMINATOR ? BPS_DENOMINATOR : pillars[i];
+            uint256 p = pillars[i];
+            if (p > BPS_DENOMINATOR) p = BPS_DENOMINATOR;
             weightedSum += p * weights[i];
         }
         return weightedSum / BPS_DENOMINATOR;
     }
 
     /**
-     * @notice Computes weighted ICE score from 4 pillars and weights in BPS.
-     * @param pillars 4-element pillar array.
-     * @param weights 4-element weight array summing to 10,000.
-     * @return Weighted score in BPS (0..10,000).
+     * @notice Computes weighted ICE score from 4 storage pillars and weights in BPS.
      */
     function _computeWeightedIceScore(
-        uint256[4] memory pillars,
-        uint16[4] memory weights
-    ) private pure returns (uint256) {
+        uint256[4] storage pillars,
+        uint16[4] storage weights
+    ) private view returns (uint256) {
         uint256 weightedSum = 0;
         for (uint256 i = 0; i < 4; ++i) {
-            uint256 p = pillars[i] > BPS_DENOMINATOR ? BPS_DENOMINATOR : pillars[i];
+            uint256 p = pillars[i];
+            if (p > BPS_DENOMINATOR) p = BPS_DENOMINATOR;
             weightedSum += p * weights[i];
         }
         return weightedSum / BPS_DENOMINATOR;
-    }
-
-    // =========================================================================
-    // Campaign Internal Helpers (O(1))
-    // =========================================================================
-
-    function _isDaoTargetType(MemberType mType) private pure returns (bool) {
-        return
-            mType == MemberType.INSTITUTIONAL_OPERATOR ||
-            mType == MemberType.EXHIBITION_VENUE ||
-            mType == MemberType.ARTIST_RUN_SPACE ||
-            mType == MemberType.CONTEMPORARY_ART_NETWORK;
-    }
-
-    function _isBoostableDaoTargetType(MemberType mType) private pure returns (bool) {
-        return
-            mType == MemberType.EXHIBITION_VENUE ||
-            mType == MemberType.ARTIST_RUN_SPACE ||
-            mType == MemberType.CONTEMPORARY_ART_NETWORK;
-    }
-
-    function _isOrientationBonusEligible(uint256 campaignId, address beneficiary) private view returns (bool) {
-        if (campaignId == 0 || address(campaignManager) == address(0)) {
-            return false;
-        }
-        MemberResilienceState storage st = _members[beneficiary];
-        if (!st.registered || !_isBoostableDaoTargetType(st.memberType)) {
-            return false;
-        }
-        Campaign memory c = campaignManager.getCampaign(campaignId);
-        if (!c.tracksDaoThresholdGoal) {
-            return false;
-        }
-        // Bonus stops automatically once the target structure reaches its DAO staking threshold in this campaign
-        return !campaignManager.hasReachedDaoThreshold(campaignId, beneficiary);
-    }
-
-    function _applyCampaignActivitySignals(
-        address member,
-        uint256 serviceId,
-        bool firstActivity,
-        uint256 periodId,
-        bytes32 geoKey,
-        bytes32 regionKey,
-        bytes32 countryKey
-    ) private {
-        if (address(campaignManager) == address(0)) {
-            return;
-        }
-        uint256 cId = campaignManager.activeCampaignId();
-        if (cId == 0) {
-            return;
-        }
-
-        // Objective 2.1: converted referral (sponsor credited in ICE pillar 1 + 2 upon member's first validated activity)
-        if (firstActivity) {
-            address sponsor = _memberSponsor[member];
-            bool convertedReferral = sponsor != address(0) && _members[sponsor].registered;
-            try campaignManager.onMemberFirstActivity(cId, convertedReferral) {} catch {}
-            if (convertedReferral && campaignManager.getCampaign(cId).tracksCommunityGoal) {
-                _incrementMemberIcePillar(sponsor, 1, 150);
-                _incrementMemberIcePillar(sponsor, 2, 100);
-                bytes32 sGeo = _memberGeoKey[sponsor];
-                bytes32 sReg = _memberRegionKey[sponsor];
-                bytes32 sCountry = _memberCountryKey[sponsor];
-                _addIcePeriodAndCampaign(periodId, cId, sGeo, sReg, sCountry, 1, 150);
-                _addIcePeriodAndCampaign(periodId, cId, sGeo, sReg, sCountry, 2, 100);
-            }
-        }
-
-        // Labeled campaign education / awareness actions (workshops, conferences, Web3 game)
-        if (campaignManager.isCampaignService(cId, serviceId)) {
-            if (_members[member].registered) {
-                _incrementMemberIrcPillar(member, 0, 100);
-                _incrementMemberIcePillar(member, 2, 100);
-            }
-            _addIrcPeriodAndCampaign(periodId, cId, geoKey, regionKey, countryKey, 0, 100);
-            _addIcePeriodAndCampaign(periodId, cId, geoKey, regionKey, countryKey, 2, 100);
-            try campaignManager.onEducationAction(cId) {} catch {}
-        }
-    }
-
-    function _applyCampaignDonationOrientation(
-        address patron,
-        address beneficiary,
-        uint256 periodId,
-        GeoLocation calldata patronLocation,
-        bytes32 benGeoKey,
-        bytes32 benRegionKey,
-        bytes32 benCountryKey
-    ) private {
-        if (address(campaignManager) == address(0)) {
-            return;
-        }
-        uint256 cId = campaignManager.activeCampaignId();
-        if (!_isOrientationBonusEligible(cId, beneficiary)) {
-            return;
-        }
-
-        if (_members[patron].registered) {
-            _incrementMemberIcePillar(patron, 2, 100);
-            _incrementMemberIcePillar(patron, 3, 75);
-        }
-        if (_members[beneficiary].registered) {
-            _incrementMemberIrcPillar(beneficiary, 4, 100);
-        }
-
-        (bytes32 pGeoKey, bytes32 pRegionKey, bytes32 pCountryKey) = _unpackGeo(patronLocation);
-        _addIcePeriodAndCampaign(periodId, cId, pGeoKey, pRegionKey, pCountryKey, 2, 100);
-        _addIcePeriodAndCampaign(periodId, cId, pGeoKey, pRegionKey, pCountryKey, 3, 75);
-        _addIrcPeriodAndCampaign(periodId, cId, benGeoKey, benRegionKey, benCountryKey, 4, 100);
-    }
-
-    function _applyCampaignCouponIce(
-        uint256 campaignId,
-        uint256 periodId,
-        address buyer,
-        CampaignCouponDeltaRecord storage rec,
-        GeoLocation calldata buyerLoc
-    ) private returns (bytes32 geoKey) {
-        bytes32 regionKey;
-        bytes32 countryKey;
-        (geoKey, regionKey, countryKey) = _unpackGeo(buyerLoc);
-
-        if (_members[buyer].registered) {
-            _incrementMemberIcePillar(buyer, 0, rec.buyerFinancialDelta);
-            _incrementMemberIcePillar(buyer, 3, rec.buyerReliabilityDelta);
-            if (rec.buyerOrientationDelta > 0) {
-                _incrementMemberIcePillar(buyer, 2, rec.buyerOrientationDelta);
-            }
-        }
-
-        _addIcePeriodAndCampaign(periodId, campaignId, geoKey, regionKey, countryKey, 0, rec.buyerFinancialDelta);
-        _addIcePeriodAndCampaign(periodId, campaignId, geoKey, regionKey, countryKey, 3, rec.buyerReliabilityDelta);
-        if (rec.buyerOrientationDelta > 0) {
-            _addIcePeriodAndCampaign(periodId, campaignId, geoKey, regionKey, countryKey, 2, rec.buyerOrientationDelta);
-        }
-    }
-
-    function _applyCampaignCouponIrc(
-        uint256 campaignId,
-        uint256 periodId,
-        address boostTarget,
-        CampaignCouponDeltaRecord storage rec,
-        GeoLocation calldata targetLoc
-    ) private returns (bytes32 geoKey) {
-        bytes32 regionKey;
-        bytes32 countryKey;
-        (geoKey, regionKey, countryKey) = _unpackGeo(targetLoc);
-
-        uint256 totalSupport = rec.ircSupportDelta + rec.targetOrientationDelta;
-        if (boostTarget != address(0) && _members[boostTarget].registered) {
-            _incrementMemberIrcPillar(boostTarget, 4, totalSupport);
-        }
-
-        _addIrcPeriodAndCampaign(periodId, campaignId, geoKey, regionKey, countryKey, 4, totalSupport);
-    }
-
-    function _reverseCampaignCouponIce(
-        uint256 campaignId,
-        uint256 periodId,
-        address buyer,
-        CampaignCouponDeltaRecord storage rec,
-        GeoLocation calldata buyerLoc
-    ) private {
-        (bytes32 geoKey, bytes32 regionKey, bytes32 countryKey) = _unpackGeo(buyerLoc);
-
-        if (_members[buyer].registered) {
-            _decrementMemberIcePillar(buyer, 0, rec.buyerFinancialDelta);
-            _decrementMemberIcePillar(buyer, 3, rec.buyerReliabilityDelta);
-            if (rec.buyerOrientationDelta > 0) {
-                _decrementMemberIcePillar(buyer, 2, rec.buyerOrientationDelta);
-            }
-        }
-
-        _subIcePeriodAndCampaign(periodId, campaignId, geoKey, regionKey, countryKey, 0, rec.buyerFinancialDelta);
-        _subIcePeriodAndCampaign(periodId, campaignId, geoKey, regionKey, countryKey, 3, rec.buyerReliabilityDelta);
-        if (rec.buyerOrientationDelta > 0) {
-            _subIcePeriodAndCampaign(periodId, campaignId, geoKey, regionKey, countryKey, 2, rec.buyerOrientationDelta);
-        }
-    }
-
-    function _reverseCampaignCouponIrc(
-        uint256 campaignId,
-        uint256 periodId,
-        address boostTarget,
-        CampaignCouponDeltaRecord storage rec,
-        GeoLocation calldata targetLoc
-    ) private {
-        (bytes32 geoKey, bytes32 regionKey, bytes32 countryKey) = _unpackGeo(targetLoc);
-
-        uint256 totalSupport = rec.ircSupportDelta + rec.targetOrientationDelta;
-        if (boostTarget != address(0) && _members[boostTarget].registered) {
-            _decrementMemberIrcPillar(boostTarget, 4, totalSupport);
-        }
-
-        _subIrcPeriodAndCampaign(periodId, campaignId, geoKey, regionKey, countryKey, 4, totalSupport);
     }
 
     function _unpackGeo(GeoLocation calldata loc) private pure returns (bytes32 g, bytes32 r, bytes32 c) {
         g = _geoKey(loc.countryCode, loc.regionCode, loc.subdivisionCode);
         r = loc.regionCode != bytes3(0) ? _regionKey(loc.countryCode, loc.regionCode) : bytes32(0);
         c = _countryKey(loc.countryCode);
-    }
-
-    function _addIrcPeriodAndCampaign(
-        uint256 periodId,
-        uint256 campaignId,
-        bytes32 g,
-        bytes32 r,
-        bytes32 c,
-        uint256 p,
-        uint256 d
-    ) private {
-        _addIrcPeriodSignal(periodId, g, r, c, p, d);
-        _notifyCampaignPillar(campaignId, true, true, g, r, c, p, d);
-    }
-
-    function _subIrcPeriodAndCampaign(
-        uint256 periodId,
-        uint256 campaignId,
-        bytes32 g,
-        bytes32 r,
-        bytes32 c,
-        uint256 p,
-        uint256 d
-    ) private {
-        _subIrcPeriodSignal(periodId, g, r, c, p, d);
-        _notifyCampaignPillar(campaignId, true, false, g, r, c, p, d);
-    }
-
-    function _addIcePeriodAndCampaign(
-        uint256 periodId,
-        uint256 campaignId,
-        bytes32 g,
-        bytes32 r,
-        bytes32 c,
-        uint256 p,
-        uint256 d
-    ) private {
-        _addIcePeriodSignal(periodId, g, r, c, p, d);
-        _notifyCampaignPillar(campaignId, false, true, g, r, c, p, d);
-    }
-
-    function _subIcePeriodAndCampaign(
-        uint256 periodId,
-        uint256 campaignId,
-        bytes32 g,
-        bytes32 r,
-        bytes32 c,
-        uint256 p,
-        uint256 d
-    ) private {
-        _subIcePeriodSignal(periodId, g, r, c, p, d);
-        _notifyCampaignPillar(campaignId, false, false, g, r, c, p, d);
-    }
-
-    function _notifyCampaignPillar(
-        uint256 campaignId,
-        bool isIrc,
-        bool isAdd,
-        bytes32 g,
-        bytes32 r,
-        bytes32 c,
-        uint256 p,
-        uint256 d
-    ) private {
-        if (campaignId == 0 || d == 0 || address(campaignManager) == address(0)) return;
-        try campaignManager.recordCampaignPillarDelta(campaignId, isIrc, isAdd, g, r, c, p, d) {} catch {}
     }
 }

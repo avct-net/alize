@@ -1,0 +1,14 @@
+{
+  "network": "alize",
+  "chainId": "69331",
+  "deployedAt": "2026-12-18T23:32:35.495Z",
+  "deployer": "0x2b3e3Ab0F03Db281CF3f155bea3E2154755bE10F",
+  "adminMultisig": "0x2b3e3Ab0F03Db281CF3f155bea3E2154755bE10F",
+  "daoGovernor": "0x2b3e3Ab0F03Db281CF3f155bea3E2154755bE10F",
+  "initialOperator": "0x2b3e3Ab0F03Db281CF3f155bea3E2154755bE10F",
+  "bytecodeBytes": 10551,
+  "configVersion": 1,
+  "contracts": {
+    "EditorialImpactIndex": "0x525ac98D090E0F6cF229EdBB98e0d702bC734b35"
+  }
+}

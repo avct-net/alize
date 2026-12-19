@@ -35,6 +35,7 @@ import {
   submitFluxAAction,
   submitFluxBSignedRequest,
 } from "../../lib/actionValidator";
+import { recordNewsScan } from "../../lib/api";
 import {
   ACTION_SERVICE_OPTIONS,
   DEMO_EXHIBITION_QR,
@@ -158,6 +159,16 @@ export function NativeQrScanner({
         action,
         onStatus: setStatusMessage,
       });
+
+      if (action.newsId) {
+        recordNewsScan({
+          newsId: action.newsId,
+          memberAddress: membership.memberAddress,
+          txHash,
+        }).catch(() => {
+          // Non-blocking: on-chain validation already succeeded
+        });
+      }
 
       const item: RecordedActivityItem = {
         id: `act-${Date.now()}`,

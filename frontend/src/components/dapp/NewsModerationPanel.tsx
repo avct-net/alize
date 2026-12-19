@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import {
   AlertCircle,
   Archive,
@@ -10,17 +11,18 @@ import {
   CheckCircle2,
   ChevronLeft,
   Clock,
+  ExternalLink,
   Loader2,
   PauseCircle,
   PlayCircle,
   ShieldCheck,
-  Sparkles,
   Trash2,
 } from "lucide-react";
 import { useI18n } from "@/i18n/I18nProvider";
 import type { StoredMembership } from "@/lib/authAccount";
 import {
   formatNewsDateRange,
+  getNewsGallery,
   isArchivedUnvalidatedNews,
   isRecentUnvalidatedNews,
   type NewsItem,
@@ -143,19 +145,32 @@ export function NewsModerationPanel({
   const renderNewsCard = (item: NewsItem) => {
     const isBusy = busyId === item.id;
     const isHoldOpen = holdingId === item.id;
+    const gallery = getNewsGallery(item);
 
     return (
       <article
         key={item.id}
         className="overflow-hidden rounded-2xl border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900"
       >
-        {item.imageUrl && (
-          <div className="h-28 w-full bg-neutral-100 dark:bg-neutral-800">
+        {gallery.length > 0 && (
+          <div className="bg-neutral-100 dark:bg-neutral-800">
             <img
-              src={item.imageUrl}
-              alt={item.title}
-              className="h-full w-full object-cover"
+              src={gallery[0].url}
+              alt={gallery[0].alt || item.title}
+              className="h-28 w-full object-cover"
             />
+            {gallery.length > 1 && (
+              <div className="flex gap-1.5 overflow-x-auto bg-neutral-50 px-3 py-1.5 dark:bg-neutral-950">
+                {gallery.map((img, idx) => (
+                  <img
+                    key={`${img.url}-${idx}`}
+                    src={img.url}
+                    alt={img.alt || `${item.title} ${idx + 1}`}
+                    className="h-10 w-14 shrink-0 rounded-md object-cover ring-1 ring-neutral-200 dark:ring-neutral-800"
+                  />
+                ))}
+              </div>
+            )}
           </div>
         )}
 
@@ -187,26 +202,34 @@ export function NewsModerationPanel({
               </span>
             )}
 
-            {item.ircCredited !== false &&
-              typeof item.ircDelta === "number" &&
-              item.ircDelta > 0 && (
-                <span
-                  className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                    item.status === "published"
-                      ? "bg-[#00A4EB]/10 text-[#00A4EB] dark:bg-[#14C0EB]/15 dark:text-[#14C0EB]"
-                      : "bg-neutral-100 text-neutral-400 line-through dark:bg-neutral-800"
-                  }`}
-                >
-                  <Sparkles className="h-2.5 w-2.5" />+{item.ircDelta.toFixed(1)}%
-                  IRC
-                </span>
-              )}
+            <span
+              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                item.status === "published"
+                  ? "bg-[#00A4EB]/10 text-[#00A4EB] dark:bg-[#14C0EB]/15 dark:text-[#14C0EB]"
+                  : "bg-neutral-100 text-neutral-400 line-through dark:bg-neutral-800"
+              }`}
+            >
+              {t("dapp.newsDetail.subIrcBadge", {
+                score: (item.newsIrcScore ?? 0).toFixed(1),
+              })}
+            </span>
           </div>
 
           <div>
-            <h3 className="text-sm font-bold text-neutral-950 dark:text-white">
-              {item.title}
-            </h3>
+            <div className="flex items-start justify-between gap-2">
+              <h3 className="text-sm font-bold text-neutral-950 dark:text-white">
+                {item.title}
+              </h3>
+              {item.status === "published" && (
+                <Link
+                  href={`/news/${encodeURIComponent(item.id)}`}
+                  className="inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold text-[#00A4EB] hover:underline dark:text-[#14C0EB]"
+                >
+                  <span>{t("dapp.newsDetail.openPage")}</span>
+                  <ExternalLink className="h-3 w-3" />
+                </Link>
+              )}
+            </div>
             <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[11px] text-neutral-500">
               <span className="font-medium text-neutral-700 dark:text-neutral-300">
                 {item.authorName}
@@ -223,6 +246,18 @@ export function NewsModerationPanel({
           <p className="text-xs leading-relaxed text-neutral-600 dark:text-neutral-300">
             {item.summary}
           </p>
+
+          {item.content && (
+            <details className="rounded-xl border border-neutral-100 bg-neutral-50 px-3 py-2 text-xs text-neutral-600 dark:border-neutral-800 dark:bg-neutral-950 dark:text-neutral-300">
+              <summary className="cursor-pointer font-semibold text-neutral-800 dark:text-neutral-200">
+                {t("dapp.home.news.moderationReadContent")} (
+                {item.content.length} car.)
+              </summary>
+              <p className="mt-2 whitespace-pre-line leading-relaxed">
+                {item.content}
+              </p>
+            </details>
+          )}
 
           {item.moderationNote && (
             <div className="rounded-xl bg-amber-50 px-3 py-2 text-[11px] text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">

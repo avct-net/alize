@@ -1,34 +1,31 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   createPublicClient,
-  createWalletClient,
   getAddress,
   http,
   isAddress,
-  keccak256,
-  toBytes,
-  type Address,
-  type Hex,
 } from "viem";
-import { privateKeyToAccount } from "viem/accounts";
 import { listPublicActors } from "@/lib/actors";
 import { resolveMemberRoles } from "@/lib/adminAuth";
 import {
-  ACTION_VALIDATOR_ABI,
   CONTRACT_ADDRESSES,
   MEMBERSHIP_REGISTRY_ABI,
-  MODERATOR_ROLE_HASH,
-  RESILIENCE_INDEX_ABI,
 } from "@/lib/contracts";
 import {
-  encodeCountryCode,
-  encodeRegionCode,
-  encodeSubdivisionCode,
-  resolveRegionCode,
-} from "@/lib/geo";
+  anchorNewsOnEditorialIndex,
+  getLiveEditorialScoringConfig,
+  moderateNewsOnEditorialIndex,
+  updateNewsEditorialOnChain,
+} from "@/lib/editorialChain";
+import {
+  sortNewsByMode,
+  type NewsSortMode,
+} from "@/lib/editorialScoring";
+import { resolveRegionCode } from "@/lib/geo";
 import { canPublishNewsMemberType, MemberTypeId } from "@/lib/memberTypes";
 import {
-  attachNewsOnChainReceipt,
+  applyServerEditorialScoring,
+  attachNewsEditorialAnchor,
   createNewsItem,
   isArchivedUnvalidatedNews,
   isRecentUnvalidatedNews,
@@ -37,88 +34,124 @@ import {
   moderateNewsItem,
   reviseOwnNewsItem,
 } from "@/lib/news";
+import { enrichPublicNewsItems } from "@/lib/newsEnrichment";
+import {
+  isValidNewsSortMode,
+  MAX_NEWS_CONTENT_LENGTH,
+  MAX_NEWS_IMAGES,
+  type NewsImageItem,
+  type NewsPracticalInfo,
+} from "@/lib/newsTypes";
 
 export const dynamic = "force-dynamic";
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-function parseDeptFromLocationLabel(label: string): string {
-  const match = /\(([0-9A-Za-z]{2,3})\)\s*$/.exec(label.trim());
-  return match ? match[1].toUpperCase() : "";
+function isAllowedNewsImagePath(url: string): boolean {
+  return url.startsWith("/api/uploads/news/") || url.startsWith("/venues/");
 }
 
-/**
- * Computes a stable, realistic 0..100 IRC rate (1 decimal, e.g. 95.2) for PoC/seed
- * authors whose on-chain ResilienceIndex score is still at the 50.0% default or unregistered.
- */
-function computeFallbackAuthorIrc(
-  item: {
-    authorAddress: string;
-    authorName: string;
-    shareCount?: number;
-    ircDelta?: number;
-    needsReview?: boolean;
-    imageUrl?: string;
-    summary: string;
-  },
-): number {
-  const key = `${item.authorAddress.toLowerCase()}-${item.authorName.toLowerCase()}`;
-  let hash = 2166136261;
-  for (let i = 0; i < key.length; i++) {
-    hash ^= key.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-  const normalized = (hash >>> 0) % 240; // 0..239 => 68.0 .. 91.9 base
-  const base = 68.0 + normalized / 10;
-  const shareBonus = Math.min(4.5, (item.shareCount ?? 0) * 0.3);
-  const qualityBonus =
-    (item.imageUrl ? 1.1 : 0) +
-    (item.summary.trim().length >= 80 ? 0.9 : 0) +
-    (item.needsReview === false ? 1.2 : 0) +
-    (item.ircDelta ?? 0);
-  const total = Math.min(98.5, Math.max(50.0, base + shareBonus + qualityBonus));
-  return Math.round(total * 10) / 10;
-}
-
-async function readOnChainIrcScores(
-  addresses: Address[],
-): Promise<Map<string, number>> {
-  const map = new Map<string, number>();
-  const rpcUrl = process.env.NEXT_PUBLIC_RPC_URL?.trim();
-  if (!rpcUrl || addresses.length === 0) return map;
-
-  const unique = Array.from(
-    new Map(addresses.map((a) => [a.toLowerCase(), a])).values(),
-  );
-
-  try {
-    const client = createPublicClient({
-      transport: http(rpcUrl, { timeout: 1500 }),
-    });
-    const results = await Promise.allSettled(
-      unique.map(async (addr) => {
-        const raw = await client.readContract({
-          address: CONTRACT_ADDRESSES.ResilienceIndex,
-          abi: RESILIENCE_INDEX_ABI,
-          functionName: "getIrcScore",
-          args: [addr],
-        });
-        return { addr: addr.toLowerCase(), bps: Number(raw) };
-      }),
-    );
-
-    for (const res of results) {
-      if (res.status === "fulfilled" && Number.isFinite(res.value.bps)) {
-        map.set(res.value.addr, res.value.bps);
+function validateAndSanitizeImages(
+  rawImages: unknown,
+  fallbackImageUrl?: string,
+): { images?: NewsImageItem[]; error?: string } {
+  if (rawImages === undefined) {
+    if (fallbackImageUrl) {
+      if (!isAllowedNewsImagePath(fallbackImageUrl)) {
+        return { error: "Chemin d'image non autorisé." };
       }
+      return { images: [{ url: fallbackImageUrl }] };
     }
-  } catch {
-    // Graceful fallback when RPC is unavailable
+    return { images: undefined };
   }
-  return map;
+
+  if (!Array.isArray(rawImages)) {
+    return { error: "Format de galerie d'images invalide." };
+  }
+  if (rawImages.length > MAX_NEWS_IMAGES) {
+    return {
+      error: `Vous pouvez joindre au maximum ${MAX_NEWS_IMAGES} images par actualité.`,
+    };
+  }
+
+  const sanitized: NewsImageItem[] = [];
+  for (const entry of rawImages) {
+    if (!entry || typeof entry !== "object") {
+      return { error: "Élément d'image invalide." };
+    }
+    const obj = entry as { url?: unknown; caption?: unknown; alt?: unknown };
+    const url = typeof obj.url === "string" ? obj.url.trim() : "";
+    if (!url) continue;
+    if (!isAllowedNewsImagePath(url)) {
+      return { error: "Chemin d'image non autorisé." };
+    }
+    const caption =
+      typeof obj.caption === "string"
+        ? obj.caption.trim().slice(0, 180) || undefined
+        : undefined;
+    const alt =
+      typeof obj.alt === "string"
+        ? obj.alt.trim().slice(0, 140) || undefined
+        : undefined;
+    sanitized.push({ url, caption, alt });
+  }
+
+  return { images: sanitized };
 }
 
-async function checkOnChainActive(address: `0x${string}`): Promise<boolean | null> {
+function validateAndSanitizePracticalInfo(raw: unknown): {
+  practicalInfo?: NewsPracticalInfo;
+  error?: string;
+} {
+  if (raw === undefined || raw === null) {
+    return { practicalInfo: undefined };
+  }
+  if (typeof raw !== "object") {
+    return { error: "Format d'informations pratiques invalide." };
+  }
+  const obj = raw as Record<string, unknown>;
+  const venueAddress =
+    typeof obj.venueAddress === "string"
+      ? obj.venueAddress.trim().slice(0, 200) || undefined
+      : undefined;
+  const openingHours =
+    typeof obj.openingHours === "string"
+      ? obj.openingHours.trim().slice(0, 180) || undefined
+      : undefined;
+  const admission =
+    typeof obj.admission === "string"
+      ? obj.admission.trim().slice(0, 180) || undefined
+      : undefined;
+  const externalUrl =
+    typeof obj.externalUrl === "string"
+      ? obj.externalUrl.trim().slice(0, 400) || undefined
+      : undefined;
+
+  if (externalUrl) {
+    try {
+      const parsed = new URL(externalUrl);
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+        return {
+          error: "Le lien externe doit commencer par http:// ou https://.",
+        };
+      }
+    } catch {
+      return { error: "Lien externe invalide." };
+    }
+  }
+
+  if (!venueAddress && !openingHours && !admission && !externalUrl) {
+    return { practicalInfo: undefined };
+  }
+
+  return {
+    practicalInfo: { venueAddress, openingHours, admission, externalUrl },
+  };
+}
+
+async function checkOnChainActive(
+  address: `0x${string}`,
+): Promise<boolean | null> {
   const rpcUrl = process.env.NEXT_PUBLIC_RPC_URL?.trim();
   if (!rpcUrl) return null;
   try {
@@ -145,92 +178,20 @@ async function checkOnChainActive(address: `0x${string}`): Promise<boolean | nul
   }
 }
 
-async function tryRecordNewsRealizationOnChain(input: {
-  authorAddress: Address;
-  newsId: string;
-  countryCode: string;
-  regionCode?: string;
-  subdivisionCode: string;
-}): Promise<{ txHash: Hex } | null> {
-  const rpcUrl = process.env.NEXT_PUBLIC_RPC_URL?.trim();
-  const rawKey = (
-    process.env.ALIZE_MODERATOR_PRIVATE_KEY ||
-    process.env.FOUNDATION_PAYMENT_SIGNER_PRIVATE_KEY
-  )?.trim();
-
-  if (!rpcUrl || !rawKey || !rawKey.startsWith("0x")) {
-    return null;
-  }
-
-  try {
-    const account = privateKeyToAccount(rawKey as Hex);
-    const transport = http(rpcUrl, { timeout: 3000 });
-    const publicClient = createPublicClient({ transport });
-
-    const [registered, active, canRecord] = await Promise.all([
-      publicClient.readContract({
-        address: CONTRACT_ADDRESSES.MembershipRegistry,
-        abi: MEMBERSHIP_REGISTRY_ABI,
-        functionName: "isRegistered",
-        args: [input.authorAddress],
-      }),
-      publicClient.readContract({
-        address: CONTRACT_ADDRESSES.MembershipRegistry,
-        abi: MEMBERSHIP_REGISTRY_ABI,
-        functionName: "isActive",
-        args: [input.authorAddress],
-      }),
-      publicClient.readContract({
-        address: CONTRACT_ADDRESSES.ActionValidator,
-        abi: ACTION_VALIDATOR_ABI,
-        functionName: "hasRole",
-        args: [MODERATOR_ROLE_HASH, account.address],
-      }),
-    ]);
-
-    if (!registered || !active || !canRecord) {
-      return null;
-    }
-
-    const walletClient = createWalletClient({
-      account,
-      transport,
-    });
-
-    const resolvedRegion =
-      input.regionCode ||
-      resolveRegionCode(input.countryCode, input.subdivisionCode);
-
-    const realizationId = keccak256(toBytes(`NEWS:${input.newsId}`));
-    const txHash = await walletClient.writeContract({
-      address: CONTRACT_ADDRESSES.ActionValidator,
-      abi: ACTION_VALIDATOR_ABI,
-      functionName: "recordRealization",
-      args: [
-        input.authorAddress,
-        realizationId,
-        {
-          countryCode: encodeCountryCode(input.countryCode),
-          regionCode: encodeRegionCode(resolvedRegion),
-          subdivisionCode: encodeSubdivisionCode(input.subdivisionCode),
-        },
-      ],
-      chain: null,
-    });
-
-    await publicClient.waitForTransactionReceipt({ hash: txHash, timeout: 6000 });
-    return { txHash };
-  } catch {
-    return null;
-  }
-}
-
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     const scope = searchParams.get("scope") ?? "public";
     const actorAddress = searchParams.get("actorAddress")?.trim() ?? "";
     const authorAddress = searchParams.get("authorAddress")?.trim() ?? "";
+    const rawSort = searchParams.get("sort")?.trim() ?? "relevance";
+    const sortMode: NewsSortMode = isValidNewsSortMode(rawSort)
+      ? rawSort
+      : "relevance";
+    const prefCountry = searchParams.get("country")?.trim().toUpperCase() || undefined;
+    const prefRegion = searchParams.get("region")?.trim().toUpperCase() || undefined;
+    const prefDepartment =
+      searchParams.get("department")?.trim().toUpperCase() || undefined;
 
     const all = await listNewsItems();
 
@@ -246,95 +207,79 @@ export async function GET(request: NextRequest) {
         );
       }
 
+      const { config: liveConfig, source: scoringConfigSource } =
+        await getLiveEditorialScoringConfig();
+      const scoredAll = all.map((i) =>
+        applyServerEditorialScoring(i, liveConfig),
+      );
       const now = new Date();
-      const recentUnvalidatedCount = all.filter((i) =>
+      const recentUnvalidatedCount = scoredAll.filter((i) =>
         isRecentUnvalidatedNews(i, now),
       ).length;
-      const archivedUnvalidatedCount = all.filter((i) =>
+      const archivedUnvalidatedCount = scoredAll.filter((i) =>
         isArchivedUnvalidatedNews(i, now),
       ).length;
-      const unreviewedCount = all.filter(
+      const unreviewedCount = scoredAll.filter(
         (i) => i.status === "published" && i.needsReview,
       ).length;
-      const onHoldCount = all.filter((i) => i.status === "on_hold").length;
-      const disabledCount = all.filter((i) => i.status === "disabled").length;
+      const onHoldCount = scoredAll.filter(
+        (i) => i.status === "on_hold",
+      ).length;
+      const disabledCount = scoredAll.filter(
+        (i) => i.status === "disabled",
+      ).length;
 
       return NextResponse.json({
-        items: all,
+        items: scoredAll,
         unreviewedCount,
         recentUnvalidatedCount,
         archivedUnvalidatedCount,
         onHoldCount,
         disabledCount,
+        scoringConfig: liveConfig,
+        scoringConfigSource,
       });
     }
 
     if (scope === "mine") {
+      const { config: liveConfig, source: scoringConfigSource } =
+        await getLiveEditorialScoringConfig();
       if (!authorAddress || !isAddress(authorAddress)) {
-        return NextResponse.json({ items: [] });
+        return NextResponse.json({
+          items: [],
+          scoringConfig: liveConfig,
+          scoringConfigSource,
+        });
       }
       const normalized = authorAddress.toLowerCase();
-      const mine = all.filter(
-        (i) => i.authorAddress.toLowerCase() === normalized,
-      );
-      return NextResponse.json({ items: mine });
+      const mine = all
+        .filter((i) => i.authorAddress.toLowerCase() === normalized)
+        .map((i) => applyServerEditorialScoring(i, liveConfig));
+      return NextResponse.json({
+        items: mine,
+        scoringConfig: liveConfig,
+        scoringConfigSource,
+      });
     }
 
-    // Default: public published items enriched with author IRC rate & region
     const published = all.filter((i) => i.status === "published");
-    const [actors, onChainBpsByAuthor] = await Promise.all([
-      listPublicActors(),
-      readOnChainIrcScores(published.map((i) => i.authorAddress)),
-    ]);
+    const {
+      items: enriched,
+      scoringConfig,
+      scoringConfigSource,
+    } = await enrichPublicNewsItems(published, {
+      countryCode: prefCountry,
+      regionCode: prefRegion,
+      departmentCode: prefDepartment,
+    });
+    const sorted = sortNewsByMode(enriched, sortMode);
 
-    const actorByAddr = new Map(
-      actors.map((a) => [a.address.toLowerCase(), a]),
-    );
-
-    const enriched = published
-      .map((item) => {
-        const actor = actorByAddr.get(item.authorAddress.toLowerCase());
-        const countryCode = (
-          item.countryCode ||
-          actor?.countryCode ||
-          "FR"
-        ).toUpperCase();
-        const departmentCode = (
-          item.departmentCode ||
-          actor?.departmentCode ||
-          parseDeptFromLocationLabel(item.locationLabel)
-        ).toUpperCase();
-        const regionCode =
-          item.regionCode ||
-          (departmentCode
-            ? resolveRegionCode(countryCode, departmentCode)
-            : "");
-
-        const rawBps = onChainBpsByAuthor.get(item.authorAddress.toLowerCase());
-        const hasDistinctOnChainScore =
-          typeof rawBps === "number" && rawBps > 0 && rawBps !== 5000;
-        const authorIrcScore = hasDistinctOnChainScore
-          ? Math.round((rawBps / 100) * 10) / 10
-          : computeFallbackAuthorIrc(item);
-
-        return {
-          ...item,
-          countryCode,
-          departmentCode,
-          regionCode,
-          authorIrcScore,
-          authorIrcOnChain: hasDistinctOnChainScore,
-        };
-      })
-      .sort((a, b) => {
-        const ircDiff = (b.authorIrcScore ?? 0) - (a.authorIrcScore ?? 0);
-        if (ircDiff !== 0) return ircDiff;
-        return (
-          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-        );
-      });
-
-    return NextResponse.json({ items: enriched });
+    return NextResponse.json({
+      items: sorted,
+      sortMode,
+      scoringConfig,
+      scoringConfigSource,
+    });
   } catch (error) {
     console.error("GET /api/news error:", error);
     return NextResponse.json(
@@ -352,7 +297,10 @@ export async function POST(request: NextRequest) {
       startDate?: string;
       endDate?: string;
       summary?: string;
+      content?: string;
       imageUrl?: string;
+      images?: NewsImageItem[];
+      practicalInfo?: NewsPracticalInfo;
       authorAddress?: string;
       authorName?: string;
       authorSigle?: string;
@@ -414,6 +362,7 @@ export async function POST(request: NextRequest) {
 
     const title = (body.title ?? "").trim();
     const summary = (body.summary ?? "").trim();
+    const content = (body.content ?? "").trim();
     const startDate = (body.startDate ?? "").trim();
     const endDate = (body.endDate ?? "").trim();
 
@@ -447,7 +396,10 @@ export async function POST(request: NextRequest) {
       }
       if (endDate < startDate) {
         return NextResponse.json(
-          { error: "La date de fin doit être postérieure ou égale à la date de début." },
+          {
+            error:
+              "La date de fin doit être postérieure ou égale à la date de début.",
+          },
           { status: 400 },
         );
       }
@@ -463,16 +415,28 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const imageUrl = (body.imageUrl ?? "").trim();
-    if (
-      imageUrl &&
-      !imageUrl.startsWith("/api/uploads/news/") &&
-      !imageUrl.startsWith("/venues/")
-    ) {
+    if (content.length > MAX_NEWS_CONTENT_LENGTH) {
       return NextResponse.json(
-        { error: "Chemin d'image non autorisé." },
+        {
+          error: `Le texte complet ne doit pas dépasser ${MAX_NEWS_CONTENT_LENGTH} caractères.`,
+        },
         { status: 400 },
       );
+    }
+
+    const fallbackImageUrl = (body.imageUrl ?? "").trim() || undefined;
+    const { images, error: imagesError } = validateAndSanitizeImages(
+      body.images,
+      fallbackImageUrl,
+    );
+    if (imagesError) {
+      return NextResponse.json({ error: imagesError }, { status: 400 });
+    }
+
+    const { practicalInfo, error: practicalError } =
+      validateAndSanitizePracticalInfo(body.practicalInfo);
+    if (practicalError) {
+      return NextResponse.json({ error: practicalError }, { status: 400 });
     }
 
     const resolvedCountry = (
@@ -495,63 +459,50 @@ export async function POST(request: NextRequest) {
       startDate,
       endDate: endDate || undefined,
       summary,
-      imageUrl: imageUrl || undefined,
+      content: content || undefined,
+      imageUrl: images?.[0]?.url ?? fallbackImageUrl,
+      images,
+      practicalInfo,
       authorAddress: checksummedAuthor,
       authorName:
         actorRecord?.name || (body.authorName ?? "Membre Alize").trim(),
       authorSigle: actorRecord?.sigle || body.authorSigle?.trim() || undefined,
       authorMemberType: effectiveMemberType,
-      locationLabel:
-        actorRecord
-          ? `${actorRecord.communeName} (${actorRecord.departmentCode || actorRecord.countryCode})`
-          : (body.locationLabel ?? "France").trim(),
+      locationLabel: actorRecord
+        ? `${actorRecord.communeName} (${actorRecord.departmentCode || actorRecord.countryCode})`
+        : (body.locationLabel ?? "France").trim(),
       countryCode: resolvedCountry,
       departmentCode: resolvedDept || undefined,
       regionCode: resolvedRegion || undefined,
       skipReviewAlert: roles.canManageActions,
     });
 
-    if (finalItem.ircCredited) {
-      const countryCode = (
-        actorRecord?.countryCode ||
-        body.countryCode ||
-        "FR"
-      ).toUpperCase();
-      const subdivisionCode = (
-        actorRecord?.departmentCode ||
-        body.departmentCode ||
-        "75"
-      ).toUpperCase();
-      const regionCode =
-        body.regionCode ||
-        resolveRegionCode(countryCode, subdivisionCode);
+    // Strict anti-farming: anchor ONLY on EditorialImpactIndex (0 IRC credited on publication to both news & structure;
+    // structure IRC & news IRC only grow when verified scans/shares execute ActionValidator.validateNewsAction).
+    const editorialAnchor = await anchorNewsOnEditorialIndex(finalItem);
 
-      const receipt = await tryRecordNewsRealizationOnChain({
-        authorAddress: checksummedAuthor,
-        newsId: finalItem.id,
-        countryCode,
-        regionCode,
-        subdivisionCode,
+    if (editorialAnchor) {
+      const anchored = await attachNewsEditorialAnchor({
+        id: finalItem.id,
+        contentHash: editorialAnchor.contentHash,
+        anchorTxHash: editorialAnchor.txHash,
       });
-
-      if (receipt) {
-        const updated = await attachNewsOnChainReceipt({
-          id: finalItem.id,
-          txHash: receipt.txHash,
-        });
-        if (updated) {
-          finalItem = updated;
-        }
+      if (anchored) {
+        finalItem = anchored;
       }
     }
 
     return NextResponse.json(
       {
         item: finalItem,
-        ircCredited: Boolean(finalItem.ircCredited),
-        ircDelta: finalItem.ircDelta ?? 0,
+        ircCredited: false,
+        ircDelta: 0,
+        editorialQualityPercent: finalItem.editorialQualityPercent ?? 0,
+        editorialMultiplier: finalItem.editorialMultiplier ?? 1,
+        contentHash: finalItem.contentHash,
         onChainRecorded: Boolean(finalItem.onChainRecorded),
         onChainTxHash: finalItem.onChainTxHash,
+        editorialAnchorTxHash: finalItem.editorialAnchorTxHash,
       },
       { status: 201 },
     );
@@ -568,7 +519,13 @@ export async function PATCH(request: NextRequest) {
   try {
     const body = (await request.json()) as {
       id?: string;
-      action?: "acknowledge" | "hold" | "disable" | "publish" | "delete" | "revise";
+      action?:
+        | "acknowledge"
+        | "hold"
+        | "disable"
+        | "publish"
+        | "delete"
+        | "revise";
       actorAddress?: string;
       moderationNote?: string;
       title?: string;
@@ -576,7 +533,10 @@ export async function PATCH(request: NextRequest) {
       startDate?: string;
       endDate?: string;
       summary?: string;
+      content?: string;
       imageUrl?: string;
+      images?: NewsImageItem[];
+      practicalInfo?: NewsPracticalInfo;
     };
 
     if (!body.id || !body.action) {
@@ -598,6 +558,8 @@ export async function PATCH(request: NextRequest) {
     if (body.action === "revise") {
       const title = (body.title ?? "").trim();
       const summary = (body.summary ?? "").trim();
+      const content =
+        body.content !== undefined ? body.content.trim() : undefined;
       const startDate = (body.startDate ?? "").trim();
       const endDate = (body.endDate ?? "").trim();
 
@@ -627,9 +589,35 @@ export async function PATCH(request: NextRequest) {
       }
       if (summary.length < 10 || summary.length > 500) {
         return NextResponse.json(
-          { error: "Le descriptif court doit contenir entre 10 et 500 caractères." },
+          {
+            error:
+              "Le descriptif court doit contenir entre 10 et 500 caractères.",
+          },
           { status: 400 },
         );
+      }
+      if (content && content.length > MAX_NEWS_CONTENT_LENGTH) {
+        return NextResponse.json(
+          {
+            error: `Le texte complet ne doit pas dépasser ${MAX_NEWS_CONTENT_LENGTH} caractères.`,
+          },
+          { status: 400 },
+        );
+      }
+
+      const fallbackImageUrl = (body.imageUrl ?? "").trim() || undefined;
+      const { images, error: imagesError } = validateAndSanitizeImages(
+        body.images,
+        fallbackImageUrl,
+      );
+      if (imagesError) {
+        return NextResponse.json({ error: imagesError }, { status: 400 });
+      }
+
+      const { practicalInfo, error: practicalError } =
+        validateAndSanitizePracticalInfo(body.practicalInfo);
+      if (practicalError) {
+        return NextResponse.json({ error: practicalError }, { status: 400 });
       }
 
       const updated = await reviseOwnNewsItem({
@@ -640,7 +628,11 @@ export async function PATCH(request: NextRequest) {
         startDate,
         endDate: endDate || undefined,
         summary,
-        imageUrl: body.imageUrl,
+        content,
+        imageUrl: images?.[0]?.url ?? fallbackImageUrl,
+        images: body.images !== undefined ? images : undefined,
+        practicalInfo:
+          body.practicalInfo !== undefined ? practicalInfo : undefined,
       });
 
       if (!updated) {
@@ -650,7 +642,21 @@ export async function PATCH(request: NextRequest) {
         );
       }
 
-      return NextResponse.json({ item: updated });
+      let finalRevised = updated;
+      const syncRes = await updateNewsEditorialOnChain(updated, true);
+      if (syncRes) {
+        const persisted = await attachNewsEditorialAnchor({
+          id: updated.id,
+          contentHash: syncRes.contentHash,
+          lastSyncTxHash: syncRes.txHash,
+        });
+        if (persisted) finalRevised = persisted;
+      }
+
+      return NextResponse.json({
+        item: finalRevised,
+        editorialSyncTxHash: syncRes?.txHash,
+      });
     }
 
     // Moderation actions require DEFAULT_ADMIN_ROLE or MODERATOR_ROLE
@@ -679,7 +685,25 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
-    return NextResponse.json(result);
+    const modSync = await moderateNewsOnEditorialIndex(
+      result.item,
+      body.action,
+      body.moderationNote,
+    );
+    if (modSync && body.action !== "delete") {
+      const persisted = await attachNewsEditorialAnchor({
+        id: result.item.id,
+        lastSyncTxHash: modSync.txHash,
+      });
+      if (persisted) {
+        result.item = persisted;
+      }
+    }
+
+    return NextResponse.json({
+      ...result,
+      editorialSyncTxHash: modSync?.txHash,
+    });
   } catch (error) {
     console.error("PATCH /api/news error:", error);
     return NextResponse.json(

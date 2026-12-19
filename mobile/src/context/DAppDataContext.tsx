@@ -27,10 +27,37 @@ import {
   canPublishNewsMemberType,
   requiresFoundationValidation,
 } from "../lib/memberTypes";
-import { evaluateNewsQuality, type NewsItem } from "../lib/newsTypes";
+import { resolveRegionCode } from "../lib/geo";
+import { type NewsItem, type NewsType } from "../lib/newsTypes";
 import { alizePublicClient } from "../lib/publicClient";
 import type { RecordedActivityItem } from "../lib/qrPayload";
 import { useAuth } from "./AuthContext";
+
+export interface SavedFavoriteNews {
+  id: string;
+  title: string;
+  newsType: NewsType;
+  authorName: string;
+  locationLabel: string;
+  startDate: string;
+  endDate?: string;
+  summary: string;
+  imageUrl?: string;
+  newsIrcScore?: number;
+  savedAt: string;
+}
+
+export const MIN_READER_TEXT_SCALE = 0.85;
+export const MAX_READER_TEXT_SCALE = 1.45;
+const READER_TEXT_SCALE_KEY = "alize_reader_text_scale_v1";
+
+function clampReaderScale(value: number): number {
+  const clamped = Math.min(
+    MAX_READER_TEXT_SCALE,
+    Math.max(MIN_READER_TEXT_SCALE, value),
+  );
+  return Math.round(clamped * 100) / 100;
+}
 
 interface DAppDataContextValue {
   ircPercent: string;
@@ -42,6 +69,12 @@ interface DAppDataContextValue {
   loadingCampaign: boolean;
   scannedActivities: RecordedActivityItem[];
   recordActivity: (item: RecordedActivityItem) => void;
+  favoriteNews: SavedFavoriteNews[];
+  isFavoriteNews: (newsId: string) => boolean;
+  toggleFavoriteNews: (item: NewsItem) => boolean;
+  removeFavoriteNews: (newsId: string) => void;
+  readerTextScale: number;
+  setReaderTextScale: (scale: number) => void;
   isCurrentMemberPendingValidation: boolean;
   isDefaultAdmin: boolean;
   isModerator: boolean;
@@ -79,12 +112,55 @@ export function DAppDataProvider({ children }: { children: ReactNode }) {
   const [scannedActivities, setScannedActivities] = useState<
     RecordedActivityItem[]
   >([]);
+  const [favoriteNews, setFavoriteNews] = useState<SavedFavoriteNews[]>([]);
+  const [readerTextScale, setReaderTextScaleState] = useState<number>(1.0);
   const [refreshing, setRefreshing] = useState(false);
 
   const memberAddr = membership?.memberAddress ?? null;
   const activityStorageKey = memberAddr
     ? `alize_activity_${memberAddr.toLowerCase()}`
     : null;
+  const favoritesStorageKey = memberAddr
+    ? `alize_news_favorites_${memberAddr.toLowerCase()}`
+    : null;
+
+  // Hydrate reader text scale
+  useEffect(() => {
+    AsyncStorage.getItem(READER_TEXT_SCALE_KEY)
+      .then((raw) => {
+        if (!raw) return;
+        const parsed = Number(raw);
+        if (Number.isFinite(parsed)) {
+          setReaderTextScaleState(clampReaderScale(parsed));
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  // Hydrate favorite news from AsyncStorage
+  useEffect(() => {
+    if (!favoritesStorageKey) {
+      setFavoriteNews([]);
+      return;
+    }
+    let active = true;
+    AsyncStorage.getItem(favoritesStorageKey)
+      .then((raw) => {
+        if (!active) return;
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          setFavoriteNews(Array.isArray(parsed) ? parsed : []);
+        } else {
+          setFavoriteNews([]);
+        }
+      })
+      .catch(() => {
+        if (active) setFavoriteNews([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [favoritesStorageKey]);
 
   // Hydrate recorded activities from AsyncStorage
   useEffect(() => {
@@ -195,12 +271,18 @@ export function DAppDataProvider({ children }: { children: ReactNode }) {
   }, [membership]);
 
   const loadNewsAndCampaign = useCallback(async () => {
-    if (!memberAddr) return;
+    if (!memberAddr || !membership) return;
     setLoadingNews(true);
     setLoadingCampaign(true);
 
+    const country = (membership.location.countryCode || "FR").toUpperCase();
+    const department = (membership.location.departmentCode || "").toUpperCase();
+    const region = (
+      membership.location.regionCode || resolveRegionCode(country, department)
+    ).toUpperCase();
+
     const [pubRes, mineRes, campRes] = await Promise.allSettled([
-      fetchPublicNews(),
+      fetchPublicNews({ sort: "relevance", country, region, department }),
       fetchMyNews(memberAddr),
       fetchActiveCampaign(),
     ]);
@@ -217,7 +299,7 @@ export function DAppDataProvider({ children }: { children: ReactNode }) {
 
     setLoadingNews(false);
     setLoadingCampaign(false);
-  }, [memberAddr]);
+  }, [memberAddr, membership]);
 
   const refreshAll = useCallback(async () => {
     if (!membership) return;
@@ -271,6 +353,66 @@ export function DAppDataProvider({ children }: { children: ReactNode }) {
     [activityStorageKey, loadOnChainScoresAndStatus],
   );
 
+  const isFavoriteNews = useCallback(
+    (newsId: string) => favoriteNews.some((entry) => entry.id === newsId),
+    [favoriteNews],
+  );
+
+  const toggleFavoriteNews = useCallback(
+    (item: NewsItem): boolean => {
+      const exists = favoriteNews.some((entry) => entry.id === item.id);
+      const next = exists
+        ? favoriteNews.filter((entry) => entry.id !== item.id)
+        : [
+            {
+              id: item.id,
+              title: item.title,
+              newsType: item.newsType,
+              authorName: item.authorName,
+              locationLabel: item.locationLabel,
+              startDate: item.startDate,
+              endDate: item.endDate,
+              summary: item.summary,
+              imageUrl: item.images?.[0]?.url || item.imageUrl,
+              newsIrcScore: item.newsIrcScore,
+              savedAt: new Date().toISOString(),
+            },
+            ...favoriteNews,
+          ];
+      setFavoriteNews(next);
+      if (favoritesStorageKey) {
+        AsyncStorage.setItem(favoritesStorageKey, JSON.stringify(next)).catch(
+          () => {},
+        );
+      }
+      return !exists;
+    },
+    [favoriteNews, favoritesStorageKey],
+  );
+
+  const removeFavoriteNews = useCallback(
+    (newsId: string) => {
+      setFavoriteNews((prev) => {
+        const next = prev.filter((entry) => entry.id !== newsId);
+        if (favoritesStorageKey) {
+          AsyncStorage.setItem(favoritesStorageKey, JSON.stringify(next)).catch(
+            () => {},
+          );
+        }
+        return next;
+      });
+    },
+    [favoritesStorageKey],
+  );
+
+  const setReaderTextScale = useCallback((scale: number) => {
+    const clamped = clampReaderScale(scale);
+    setReaderTextScaleState(clamped);
+    AsyncStorage.setItem(READER_TEXT_SCALE_KEY, String(clamped)).catch(
+      () => {},
+    );
+  }, []);
+
   const activityIrcDelta = useMemo(
     () =>
       scannedActivities.reduce((sum, item) => {
@@ -293,20 +435,14 @@ export function DAppDataProvider({ children }: { children: ReactNode }) {
     [scannedActivities],
   );
 
+  // Anti-editorial-farming: publication alone does not add local IRC credit
   const publishedNewsIrcDelta = useMemo(
     () =>
       myPublishedNews.reduce((sum, item) => {
-        if (item.onChainRecorded || item.ircCredited === false) return sum;
-        const delta =
-          typeof item.ircDelta === "number"
-            ? item.ircDelta
-            : evaluateNewsQuality({
-                summary: item.summary,
-                imageUrl: item.imageUrl,
-                startDate: item.startDate,
-                endDate: item.endDate,
-              }).ircDelta;
-        return sum + delta;
+        if (item.onChainRecorded || !item.ircCredited || !item.ircDelta) {
+          return sum;
+        }
+        return sum + item.ircDelta;
       }, 0),
     [myPublishedNews],
   );
@@ -349,6 +485,12 @@ export function DAppDataProvider({ children }: { children: ReactNode }) {
       loadingCampaign,
       scannedActivities,
       recordActivity,
+      favoriteNews,
+      isFavoriteNews,
+      toggleFavoriteNews,
+      removeFavoriteNews,
+      readerTextScale,
+      setReaderTextScale,
       isCurrentMemberPendingValidation,
       isDefaultAdmin: roles.isDefaultAdmin,
       isModerator: roles.isModerator,
@@ -367,6 +509,12 @@ export function DAppDataProvider({ children }: { children: ReactNode }) {
       loadingCampaign,
       scannedActivities,
       recordActivity,
+      favoriteNews,
+      isFavoriteNews,
+      toggleFavoriteNews,
+      removeFavoriteNews,
+      readerTextScale,
+      setReaderTextScale,
       isCurrentMemberPendingValidation,
       roles.isDefaultAdmin,
       roles.isModerator,

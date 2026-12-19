@@ -1,6 +1,6 @@
 {
-  "id": "member-9eaaeffc1e1b",
-  "address": "0x9eAaeFfc1E1bc83438f7Cb7c3dC4491Eae4aBa9f",
+  "id": "member-cdf119725b50",
+  "address": "0xCdf119725B503e63b657Ae7feF752f9B937B95c6",
   "cardId": "3",
   "memberType": 11,
   "name": "Réseau Art Contemporain Occitanie",
@@ -22,5 +22,5 @@
   "description": "Réseau fédérant les centres d'art, espaces indépendants et collectifs du territoire.",
   "isBoostable": true,
   "isActive": true,
-  "createdAt": "2026-12-14T16:30:47.610Z"
+  "createdAt": "2026-12-19T00:16:48.487Z"
 }

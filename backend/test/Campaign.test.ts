@@ -126,7 +126,7 @@ describe("CampaignManager & Campaign IRC/ICE Integration", function () {
     // Anti-replay on hosting actionId
     await expect(
       ctx.actionValidator.connect(ctx.adminMultisig).recordCampaignHosting(ctx.alice.address, 1n, hostingId, loc),
-    ).to.be.revertedWithCustomError(ctx.resilienceIndex, "CampaignActionAlreadyRecorded");
+    ).to.be.revertedWithCustomError(ctx.campaignImpactModule, "CampaignActionAlreadyRecorded");
 
     const metrics = await ctx.campaignManager.getCampaignMetrics(1n);
     expect(metrics.activatedMembersCount).to.equal(1n);

@@ -10,13 +10,14 @@ import {
     FeeConfig,
     PaymentAttestation
 } from "../types/AlizeTypes.sol";
+import {IGeographyErrors} from "./IGeographyRegistry.sol";
 
 /**
  * @title IMembershipRegistry
  * @author Alize Chain
  * @notice Interface for the canonical member registry and native multi-country geographic repository.
  */
-interface IMembershipRegistry {
+interface IMembershipRegistry is IGeographyErrors {
     /**
      * @notice Emitted upon successful atomic registration of a new member.
      * @param member Registered member EOA.

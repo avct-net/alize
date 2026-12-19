@@ -26,6 +26,49 @@ interface IService {
     );
 
     /**
+     * @notice Emitted when EditorialImpactIndex satellite module address is updated.
+     */
+    event EditorialImpactIndexUpdated(address indexed editorialImpactIndex);
+
+    /**
+     * @notice Emitted when a deferred anti-farming impact module is registered or updated for a domain.
+     */
+    event ImpactModuleUpdated(
+        bytes32 indexed domainId,
+        address indexed module,
+        bool isIrc,
+        uint8 primaryPillar,
+        uint8 secondaryPillar,
+        uint16 secondaryRatioBps
+    );
+
+    /**
+     * @notice Emitted when a validated news action (QR scan or share) atomically updates
+     *         EditorialImpactIndex and modulates the publishing structure's global IRC.
+     */
+    event NewsActionValidated(
+        bytes32 indexed newsId,
+        address indexed member,
+        address indexed author,
+        uint256 serviceId,
+        uint16 multiplierBps,
+        uint16 newSubIrcBps
+    );
+
+    /**
+     * @notice Emitted when any deferred anti-farming impact action is atomically validated and routed.
+     */
+    event DeferredActionValidated(
+        bytes32 indexed domainId,
+        bytes32 indexed targetId,
+        address indexed member,
+        address beneficiary,
+        uint256 serviceId,
+        uint16 multiplierBps,
+        uint16 subScoreBps
+    );
+
+    /**
      * @notice Emitted when reward payouts for a serviceId are updated.
      * @param serviceId Service identifier.
      * @param memberReward ALZE reward for the member.
@@ -64,6 +107,45 @@ interface IService {
      * @param signature EIP-712 / ERC-1271 signature bytes.
      */
     function validateAction(AccessRequest calldata request, bytes calldata signature) external;
+
+    /**
+     * @notice Validates a news-linked EIP-712 QR scan or share, atomically recording verified usage
+     *         in EditorialImpactIndex and modulating the publishing structure's global IRC.
+     */
+    function validateNewsAction(
+        AccessRequest calldata request,
+        bytes calldata signature,
+        bytes32 newsId
+    ) external;
+
+    /**
+     * @notice Generic entry point for any domain-registered deferred anti-farming impact module
+     *         (e.g. EDITORIAL, MEDIATION, CURATION, ARCHIVE...).
+     */
+    function validateDeferredAction(
+        AccessRequest calldata request,
+        bytes calldata signature,
+        bytes32 domainId,
+        bytes32 targetId
+    ) external;
+
+    /**
+     * @notice Configures the isolated EditorialImpactIndex contract for atomic news impact hooks.
+     */
+    function setEditorialImpactIndex(address editorialImpactIndex_) external;
+
+    /**
+     * @notice Registers or updates a plug-and-play deferred anti-farming impact module for `domainId`.
+     *         Restricted to DEFAULT_ADMIN_ROLE or DAO_ROLE.
+     */
+    function setImpactModule(
+        bytes32 domainId,
+        address module,
+        bool isIrc,
+        uint8 primaryPillar,
+        uint8 secondaryPillar,
+        uint16 secondaryRatioBps
+    ) external;
 
     /**
      * @notice Records a unique completed cultural realization on-chain. Restricted to MODERATOR_ROLE.

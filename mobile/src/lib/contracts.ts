@@ -461,6 +461,37 @@ export const ACTION_VALIDATOR_ABI = [
     ],
     outputs: [],
   },
+  {
+    type: "function",
+    name: "validateNewsAction",
+    stateMutability: "nonpayable",
+    inputs: [
+      {
+        name: "request",
+        type: "tuple",
+        components: [
+          { name: "member", type: "address" },
+          { name: "cardId", type: "uint256" },
+          { name: "serviceId", type: "uint256" },
+          { name: "venue", type: "address" },
+          {
+            name: "location",
+            type: "tuple",
+            components: [
+              { name: "countryCode", type: "bytes2" },
+              { name: "regionCode", type: "bytes3" },
+              { name: "subdivisionCode", type: "bytes3" },
+            ],
+          },
+          { name: "nonce", type: "uint256" },
+          { name: "deadline", type: "uint256" },
+        ],
+      },
+      { name: "signature", type: "bytes" },
+      { name: "newsId", type: "bytes32" },
+    ],
+    outputs: [],
+  },
 ] as const;
 
 export const ACTION_VALIDATOR_TYPES = {

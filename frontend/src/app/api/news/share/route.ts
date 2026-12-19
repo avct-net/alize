@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAddress, isAddress } from "viem";
-import { recordNewsShare } from "@/lib/news";
+import { recordVerifiedShareOnEditorialIndex } from "@/lib/editorialChain";
+import { attachNewsEditorialAnchor, recordNewsShare } from "@/lib/news";
+import { enrichPublicNewsItems } from "@/lib/newsEnrichment";
 
 export const dynamic = "force-dynamic";
 
@@ -25,9 +27,10 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const checksummedMember = getAddress(body.memberAddress);
     const result = await recordNewsShare({
       newsId: body.newsId,
-      memberAddress: getAddress(body.memberAddress),
+      memberAddress: checksummedMember,
     });
 
     if (!result.item) {
@@ -37,9 +40,30 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    let editorialTxHash: string | undefined;
+    if (result.newlyCredited) {
+      const syncRes = await recordVerifiedShareOnEditorialIndex(
+        result.item,
+        checksummedMember,
+      );
+      if (syncRes) {
+        editorialTxHash = syncRes.txHash;
+        await attachNewsEditorialAnchor({
+          id: result.item.id,
+          lastSyncTxHash: syncRes.txHash,
+        });
+      }
+    }
+
+    const { items } = await enrichPublicNewsItems([result.item]);
+    const enrichedItem = items[0] ?? result.item;
+
     return NextResponse.json({
-      item: result.item,
+      item: enrichedItem,
       newlyCredited: result.newlyCredited,
+      subIrcDelta: result.subIrcDelta,
+      editorialMultiplier: enrichedItem.editorialMultiplier ?? 1,
+      editorialTxHash,
       ircDelta: result.newlyCredited ? 0.8 : 0,
       iceDelta: result.newlyCredited ? 1.2 : 0,
     });

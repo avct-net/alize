@@ -58,4 +58,11 @@ export default defineConfig({
       accounts: [configVariable("ALIZE_PRIVATE_KEY")],
     },
   },
+  // Gestion seuil vitesse test
+  // jaune entre 250 et 500 ms, rouge > 500 ms
+  test: {
+    mocha: {
+      slow: 500,
+    },
+  },
 });

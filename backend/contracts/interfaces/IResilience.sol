@@ -128,6 +128,31 @@ interface IResilience {
     );
 
     /**
+     * @notice Emitted when a publishing structure's global IRC receives a verified-usage boost
+     *         modulated by its DAO-governed latent editorial multiplier.
+     */
+    event EditorialImpactRecorded(
+        address indexed structure,
+        uint256 weightedPrimaryDelta,
+        uint16 multiplierBps,
+        bytes32 indexed geoKey
+    );
+
+    /**
+     * @notice Emitted when any domain-agnostic deferred anti-farming impact module unlocks
+     *         modulated global IRC or ICE credit on verified usage.
+     */
+    event DeferredImpactRecorded(
+        bytes32 indexed domainId,
+        address indexed beneficiary,
+        bool isIrc,
+        uint8 primaryPillar,
+        uint256 weightedPrimaryDelta,
+        uint16 multiplierBps,
+        bytes32 indexed geoKey
+    );
+
+    /**
      * @notice Emitted when a period snapshot closes and seals IRC/ICE aggregates.
      * @param snapshotId Closed snapshot identifier.
      * @param timestamp Block timestamp of snapshot creation.
@@ -244,6 +269,34 @@ interface IResilience {
      * @param location Territorial location of the realization.
      */
     function recordRealization(address member, bytes32 realizationId, GeoLocation calldata location) external;
+
+    /**
+     * @notice Credits a publishing structure's IRC on verified news usage (scan/share), weighted by
+     *         its latent editorial multiplier from EditorialImpactIndex. Restricted to RECORDER_ROLE.
+     */
+    function recordEditorialImpact(
+        address structure,
+        uint256 baseSignal,
+        uint16 multiplierBps,
+        GeoLocation calldata location
+    ) external;
+
+    /**
+     * @notice Generic domain-agnostic deferred impact hook for any future anti-farming module.
+     *         Credits a primary pillar (and optional secondary pillar scaled by `secondaryRatioBps`)
+     *         on IRC (`isIrc = true`) or ICE (`isIrc = false`). Restricted to RECORDER_ROLE.
+     */
+    function recordDeferredImpact(
+        bytes32 domainId,
+        address beneficiary,
+        bool isIrc,
+        uint8 primaryPillar,
+        uint8 secondaryPillar,
+        uint16 secondaryRatioBps,
+        uint256 baseSignal,
+        uint16 multiplierBps,
+        GeoLocation calldata location
+    ) external;
 
     /**
      * @notice Records a staking or delegation engagement signal. Restricted to RECORDER_ROLE.

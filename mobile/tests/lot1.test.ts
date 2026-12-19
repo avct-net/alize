@@ -39,7 +39,15 @@ describe("Lot 1 — Production config & URLs", () => {
     assert.equal(AA_CONFIG.bundlerUrl, "https://alize.network/api/aa/bundler");
     assert.equal(
       CONTRACT_ADDRESSES.MembershipRegistry,
-      "0x5C36855e89adAe6D582865a028bce7B67FE2BDF0",
+      "0xA8CEE75f7CF4C04291cFeD906BDC7c39041ee937",
+    );
+    assert.equal(
+      CONTRACT_ADDRESSES.ActionValidator,
+      "0xFabDd3E2bC780BE19a247999b51be66846A89014",
+    );
+    assert.equal(
+      CONTRACT_ADDRESSES.EditorialImpactIndex,
+      "0xDc8014386BadCe50aC016D2cCCa2CC11E0034644",
     );
   });
 

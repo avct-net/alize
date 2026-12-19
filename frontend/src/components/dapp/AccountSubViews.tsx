@@ -1,14 +1,19 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import {
   ArrowDownLeft,
   ArrowUpRight,
+  Bookmark,
+  CalendarDays,
   Check,
   ChevronLeft,
   Copy,
   HeartHandshake,
   Lock,
+  MapPin,
+  Megaphone,
   Share2,
   Sparkles,
   TrendingUp,
@@ -33,10 +38,18 @@ import {
 } from "@/lib/vaultBalances";
 import { activeChainId } from "@/lib/wagmi";
 import { getMemberTypeMeta } from "@/lib/memberTypes";
+import {
+  FAVORITES_CHANGED_EVENT,
+  loadFavoriteNews,
+  removeFavoriteNews,
+  type SavedFavoriteNews,
+} from "@/lib/newsFavorites";
+import { formatNewsDateRange } from "@/lib/newsTypes";
 import type { RecordedActivityItem } from "./QrScannerPanel";
 
 export type AccountDetailSection =
   | "activity"
+  | "favorites"
   | "sponsorship"
   | "ice"
   | "vault";
@@ -194,6 +207,108 @@ export function AccountSubView({
   const totalAlze = totalNum.toFixed(2);
   const isMembershipReturnLocked = lockedNum > 0;
   const bonusAlze = sponsorshipData?.rules.parrainageBonusAlze ?? 5;
+
+  const [favorites, setFavorites] = useState<SavedFavoriteNews[]>([]);
+
+  useEffect(() => {
+    if (section !== "favorites") return;
+    const sync = () => setFavorites(loadFavoriteNews(membership.memberAddress));
+    sync();
+    window.addEventListener(FAVORITES_CHANGED_EVENT, sync);
+    return () => window.removeEventListener(FAVORITES_CHANGED_EVENT, sync);
+  }, [section, membership.memberAddress]);
+
+  if (section === "favorites") {
+    return (
+      <div className="flex flex-col">
+        <SubViewHeader
+          title={t("dapp.account.menu.favoritesTitle")}
+          onBack={onBack}
+        />
+        <div className="space-y-3.5 px-5 py-5 lg:mx-auto lg:w-full lg:max-w-3xl lg:px-8 lg:py-8">
+          {favorites.length === 0 ? (
+            <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-neutral-200 px-6 py-10 text-center dark:border-neutral-800">
+              <Bookmark className="h-8 w-8 text-neutral-300 dark:text-neutral-600" />
+              <p className="mt-3 text-xs text-neutral-500 dark:text-neutral-400">
+                {t("dapp.account.menu.favoritesEmpty")}
+              </p>
+            </div>
+          ) : (
+            favorites.map((fav) => (
+              <article
+                key={fav.id}
+                className="flex gap-3.5 overflow-hidden rounded-2xl border border-neutral-100 bg-white p-3.5 shadow-[0_4px_16px_rgba(0,0,0,0.05)] transition hover:border-neutral-200 dark:border-neutral-800 dark:bg-neutral-900 dark:shadow-none"
+              >
+                <Link
+                  href={`/news/${encodeURIComponent(fav.id)}`}
+                  className="h-20 w-24 shrink-0 overflow-hidden rounded-xl bg-neutral-100 dark:bg-neutral-800"
+                >
+                  {fav.imageUrl ? (
+                    <img
+                      src={fav.imageUrl}
+                      alt={fav.title}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-full w-full items-center justify-center bg-neutral-800 text-white/70">
+                      <Megaphone className="h-5 w-5" />
+                    </div>
+                  )}
+                </Link>
+
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="rounded-full bg-neutral-100 px-2.5 py-0.5 text-[10px] font-semibold text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">
+                      {t(`dapp.ecosystem.news.types.${fav.newsType}`)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const updated = removeFavoriteNews(
+                          fav.id,
+                          membership.memberAddress,
+                        );
+                        setFavorites(updated);
+                      }}
+                      aria-label={t("dapp.account.menu.removeFavorite")}
+                      className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[#00A4EB] transition hover:bg-neutral-100 dark:text-[#14C0EB] dark:hover:bg-neutral-800"
+                    >
+                      <Bookmark
+                        className="h-4 w-4 fill-[#00A4EB] dark:fill-[#14C0EB]"
+                        strokeWidth={1.9}
+                      />
+                    </button>
+                  </div>
+
+                  <Link
+                    href={`/news/${encodeURIComponent(fav.id)}`}
+                    className="mt-1 line-clamp-2 block text-sm leading-snug font-bold text-neutral-950 transition hover:text-[#00A4EB] dark:text-white dark:hover:text-[#14C0EB]"
+                  >
+                    {fav.title}
+                  </Link>
+
+                  <div className="mt-0.5 truncate text-xs font-medium text-neutral-600 dark:text-neutral-300">
+                    {fav.authorName}
+                  </div>
+
+                  <div className="mt-1 flex flex-wrap items-center gap-2.5 text-[11px] text-neutral-500 dark:text-neutral-400">
+                    <span className="inline-flex items-center gap-1">
+                      <CalendarDays className="h-3 w-3 shrink-0" />
+                      {formatNewsDateRange(fav.startDate, fav.endDate, locale)}
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <MapPin className="h-3 w-3 shrink-0" />
+                      {fav.locationLabel}
+                    </span>
+                  </div>
+                </div>
+              </article>
+            ))
+          )}
+        </div>
+      </div>
+    );
+  }
 
   if (section === "activity") {
     return (

@@ -1,6 +1,8 @@
 import {
   encodeFunctionData,
   isAddress,
+  keccak256,
+  toBytes,
   zeroAddress,
   type Address,
   type Hex,
@@ -125,11 +127,18 @@ export async function submitFluxAAction(params: {
   });
 
   onStatus?.("Envoi ERC-4337 sponsorisé (0 gas)…");
-  const callData = encodeFunctionData({
-    abi: ACTION_VALIDATOR_ABI,
-    functionName: "validateAction",
-    args: [request, signature],
-  });
+  const trimmedNewsId = action.newsId?.trim();
+  const callData = trimmedNewsId
+    ? encodeFunctionData({
+        abi: ACTION_VALIDATOR_ABI,
+        functionName: "validateNewsAction",
+        args: [request, signature, keccak256(toBytes(trimmedNewsId))],
+      })
+    : encodeFunctionData({
+        abi: ACTION_VALIDATOR_ABI,
+        functionName: "validateAction",
+        args: [request, signature],
+      });
 
   const aaResult = await sendSponsoredAlizeUserOp({
     publicClient: alizePublicClient,
@@ -137,7 +146,7 @@ export async function submitFluxAAction(params: {
     identifier: aaIdentifier,
     target: CONTRACT_ADDRESSES.ActionValidator,
     data: callData,
-    callGasLimit: 1_600_000n,
+    callGasLimit: 1_800_000n,
   });
 
   return {

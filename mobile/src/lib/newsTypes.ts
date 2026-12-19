@@ -1,5 +1,44 @@
 import type { Address } from "viem";
+import {
+  sortNewsByMode,
+  type EditorialQualityChecks,
+  type NewsSortMode,
+  type NewsSubIrcBreakdown,
+  type VisibilityScoreBreakdown,
+} from "./editorialScoring";
 import type { MemberTypeId } from "./memberTypes";
+
+export {
+  BPS_DENOMINATOR,
+  computeNewsSubIrc,
+  computeNewsVisibilityScore,
+  DEFAULT_EDITORIAL_SCORING_CONFIG,
+  evaluateEditorialQuality,
+  sortNewsByMode,
+  type EditorialQualityChecks,
+  type EditorialQualityEvaluation,
+  type EditorialScoringConfig,
+  type NewsGeoPreference,
+  type NewsSortMode,
+  type NewsSubIrcBreakdown,
+  type VisibilityScoreBreakdown,
+} from "./editorialScoring";
+
+export const MAX_NEWS_IMAGES = 8;
+export const MAX_NEWS_CONTENT_LENGTH = 8000;
+
+export interface NewsImageItem {
+  url: string;
+  caption?: string;
+  alt?: string;
+}
+
+export interface NewsPracticalInfo {
+  venueAddress?: string;
+  openingHours?: string;
+  admission?: string;
+  externalUrl?: string;
+}
 
 export type NewsType =
   | "exhibition"
@@ -37,7 +76,10 @@ export interface NewsItem {
   startDate: string; // YYYY-MM-DD
   endDate?: string; // YYYY-MM-DD
   summary: string;
+  content?: string;
   imageUrl?: string;
+  images?: NewsImageItem[];
+  practicalInfo?: NewsPracticalInfo;
   authorAddress: Address;
   authorName: string;
   authorSigle?: string;
@@ -60,10 +102,44 @@ export interface NewsItem {
   ircQualityChecks?: NewsQualityChecks;
   onChainRecorded?: boolean;
   onChainTxHash?: string;
+  scanCount?: number;
+  scannedBy?: string[];
+  scanTxHashes?: string[];
   shareCount: number;
   sharedBy: string[];
+  editorialQualityBps?: number;
+  editorialQualityPercent?: number;
+  editorialMultiplierBps?: number;
+  editorialMultiplier?: number;
+  editorialQualityFlags?: number;
+  editorialChecks?: EditorialQualityChecks;
+  newsIrcScore?: number;
+  newsIrcBreakdown?: NewsSubIrcBreakdown;
+  visibilityScore?: number;
+  visibilityBreakdown?: VisibilityScoreBreakdown;
+  scoringConfigVersion?: number;
+  scoringConfigSource?: "onchain" | "fallback";
+  contentHash?: string;
+  editorialAnchoredOnChain?: boolean;
+  editorialAnchorTxHash?: string;
+  editorialLastSyncTxHash?: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export function getNewsGallery(item: {
+  images?: NewsImageItem[];
+  imageUrl?: string;
+  title?: string;
+}): NewsImageItem[] {
+  if (Array.isArray(item.images) && item.images.length > 0) {
+    const valid = item.images.filter((img) => Boolean(img?.url?.trim()));
+    if (valid.length > 0) return valid;
+  }
+  if (item.imageUrl?.trim()) {
+    return [{ url: item.imageUrl.trim(), alt: item.title }];
+  }
+  return [];
 }
 
 export function evaluateNewsQuality(input: {
@@ -193,11 +269,15 @@ export function filterAndSortNews(
   typeFilter: "all" | NewsType,
   geoScope: NewsGeoScope,
   geo: NewsGeoContext,
+  sortMode?: NewsSortMode,
 ): NewsItem[] {
   const byType =
     typeFilter === "all"
       ? items
       : items.filter((item) => item.newsType === typeFilter);
   const scoped = byType.filter((item) => matchesNewsGeoScope(item, geoScope, geo));
-  return sortNewsByIrcDesc(scoped);
+  if (!sortMode) {
+    return sortNewsByIrcDesc(scoped);
+  }
+  return sortNewsByMode(scoped, sortMode);
 }

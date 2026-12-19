@@ -6,7 +6,12 @@ import {
   detectImageMimeFromBytes,
 } from "./imageUpload";
 import type { ActiveCampaignData } from "./campaignTypes";
-import type { NewsItem } from "./newsTypes";
+import type {
+  NewsImageItem,
+  NewsItem,
+  NewsPracticalInfo,
+  NewsSortMode,
+} from "./newsTypes";
 import type { EnrichedActor, PublicActorRecord, StoredMembership } from "./types";
 
 export interface VerifyAuthResponse {
@@ -255,11 +260,75 @@ export async function uploadProfileImage(params: {
   return uploadImageToEndpoint("/api/uploads/profile", params);
 }
 
-export async function fetchPublicNews(): Promise<NewsItem[]> {
-  const res = await fetch(apiUrl("/api/news?scope=public"));
+export async function fetchPublicNews(params?: {
+  sort?: NewsSortMode;
+  country?: string;
+  region?: string;
+  department?: string;
+}): Promise<NewsItem[]> {
+  const qs = new URLSearchParams({ scope: "public" });
+  if (params?.sort) qs.set("sort", params.sort);
+  if (params?.country) qs.set("country", params.country);
+  if (params?.region) qs.set("region", params.region);
+  if (params?.department) qs.set("department", params.department);
+  const res = await fetch(apiUrl(`/api/news?${qs.toString()}`));
   if (!res.ok) return [];
   const data = (await res.json()) as { items?: NewsItem[] };
   return data.items ?? [];
+}
+
+export async function fetchNewsById(
+  id: string,
+  geo?: { country?: string; region?: string; department?: string },
+): Promise<NewsItem | null> {
+  const qs = new URLSearchParams();
+  if (geo?.country) qs.set("country", geo.country);
+  if (geo?.region) qs.set("region", geo.region);
+  if (geo?.department) qs.set("department", geo.department);
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  const res = await fetch(
+    apiUrl(`/api/news/${encodeURIComponent(id)}${suffix}`),
+  );
+  if (!res.ok) return null;
+  const data = (await res.json()) as { item?: NewsItem };
+  return data.item ?? null;
+}
+
+export async function recordNewsScan(params: {
+  newsId: string;
+  memberAddress: Address;
+  txHash?: string;
+}): Promise<{
+  item: NewsItem | null;
+  newlyCredited: boolean;
+  subIrcDelta: number;
+  editorialMultiplier: number;
+}> {
+  const res = await fetch(apiUrl("/api/news/scan"), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(params),
+  });
+  const data = (await res.json().catch(() => ({}))) as {
+    item?: NewsItem;
+    newlyCredited?: boolean;
+    subIrcDelta?: number;
+    editorialMultiplier?: number;
+  };
+  if (!res.ok) {
+    return {
+      item: null,
+      newlyCredited: false,
+      subIrcDelta: 0,
+      editorialMultiplier: 1,
+    };
+  }
+  return {
+    item: data.item ?? null,
+    newlyCredited: Boolean(data.newlyCredited),
+    subIrcDelta: data.subIrcDelta ?? 0,
+    editorialMultiplier: data.editorialMultiplier ?? 1,
+  };
 }
 
 export async function fetchMyNews(authorAddress: Address): Promise<NewsItem[]> {
@@ -293,6 +362,8 @@ export async function shareNewsItem(params: {
 }): Promise<{
   item: NewsItem;
   newlyCredited: boolean;
+  subIrcDelta: number;
+  editorialMultiplier: number;
   ircDelta: number;
   iceDelta: number;
 }> {
@@ -304,6 +375,8 @@ export async function shareNewsItem(params: {
   const data = (await res.json().catch(() => ({}))) as {
     item?: NewsItem;
     newlyCredited?: boolean;
+    subIrcDelta?: number;
+    editorialMultiplier?: number;
     ircDelta?: number;
     iceDelta?: number;
     error?: string;
@@ -314,6 +387,8 @@ export async function shareNewsItem(params: {
   return {
     item: data.item,
     newlyCredited: Boolean(data.newlyCredited),
+    subIrcDelta: data.subIrcDelta ?? 0,
+    editorialMultiplier: data.editorialMultiplier ?? 1,
     ircDelta: data.ircDelta ?? 0,
     iceDelta: data.iceDelta ?? 0,
   };
@@ -325,7 +400,10 @@ export async function publishNewsItem(params: {
   startDate: string;
   endDate?: string;
   summary: string;
+  content?: string;
   imageUrl?: string;
+  images?: NewsImageItem[];
+  practicalInfo?: NewsPracticalInfo;
   authorAddress: Address;
   authorName: string;
   authorSigle?: string;
@@ -338,6 +416,8 @@ export async function publishNewsItem(params: {
   item: NewsItem;
   ircCredited: boolean;
   ircDelta: number;
+  editorialQualityPercent: number;
+  editorialMultiplier: number;
   onChainRecorded: boolean;
   onChainTxHash?: string;
 }> {
@@ -350,6 +430,8 @@ export async function publishNewsItem(params: {
     item?: NewsItem;
     ircCredited?: boolean;
     ircDelta?: number;
+    editorialQualityPercent?: number;
+    editorialMultiplier?: number;
     onChainRecorded?: boolean;
     onChainTxHash?: string;
     error?: string;
@@ -361,6 +443,10 @@ export async function publishNewsItem(params: {
     item: data.item,
     ircCredited: Boolean(data.ircCredited),
     ircDelta: data.ircDelta ?? 0,
+    editorialQualityPercent:
+      data.editorialQualityPercent ?? data.item.editorialQualityPercent ?? 0,
+    editorialMultiplier:
+      data.editorialMultiplier ?? data.item.editorialMultiplier ?? 1,
     onChainRecorded: Boolean(data.onChainRecorded),
     onChainTxHash: data.onChainTxHash,
   };
@@ -374,7 +460,10 @@ export async function reviseNewsItem(params: {
   startDate: string;
   endDate?: string;
   summary: string;
+  content?: string;
   imageUrl?: string;
+  images?: NewsImageItem[];
+  practicalInfo?: NewsPracticalInfo | null;
 }): Promise<{ item: NewsItem }> {
   const res = await fetch(apiUrl("/api/news"), {
     method: "PATCH",

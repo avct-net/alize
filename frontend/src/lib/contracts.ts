@@ -2,32 +2,36 @@ import { keccak256, toBytes, zeroHash, type Address, type Hex } from "viem";
 
 export const DEFAULT_ADMIN_ROLE_HASH: Hex = zeroHash;
 export const MODERATOR_ROLE_HASH: Hex = keccak256(toBytes("MODERATOR_ROLE"));
+export const RECORDER_ROLE_HASH: Hex = keccak256(toBytes("RECORDER_ROLE"));
+export const DAO_ROLE_HASH: Hex = keccak256(toBytes("DAO_ROLE"));
 
 export const CONTRACT_ADDRESSES = {
   Alize: (process.env.NEXT_PUBLIC_ALIZE_ADDRESS?.trim() ||
-    "0x4C9B1e8A2bC0A4d0C33a12882E333b7AB3fc4C4a") as Address,
+    "0x84c9Eb483085725d33492Bc56121a5a3F67AD95a") as Address,
   AlizeTreasury: (process.env.NEXT_PUBLIC_ALIZE_TREASURY_ADDRESS?.trim() ||
-    "0x5DfC1C5b422054AaA9CDAA9FAC86e42c4dD41371") as Address,
+    "0x79f3969c19D15f0119dDb58eaF07e1D6eAFeE99a") as Address,
   WalletFactory: (process.env.NEXT_PUBLIC_WALLET_FACTORY_ADDRESS?.trim() ||
-    "0xD1BF1cF6C5174F2466Ea9C2A09C7A7B95dDa1BbD") as Address,
+    "0xa0A0cc29DBbb06E6B29BdfB2b793c9277a8587a3") as Address,
   ResilienceIndex: (process.env.NEXT_PUBLIC_RESILIENCE_INDEX_ADDRESS?.trim() ||
-    "0x4cD9733cf5E6cc91cCC3062790Fdd69D2e666045") as Address,
+    "0x604A1045b45f2283AbDC1E6a4dF44e01F53aDee3") as Address,
   MembershipCard: (process.env.NEXT_PUBLIC_MEMBERSHIP_CARD_ADDRESS?.trim() ||
-    "0xa31c8A985c08790099943A9B26c258BC8489AD48") as Address,
+    "0xb61285789F19d6fe0B6ad2EC96547251EAA40165") as Address,
   MembershipRegistry: (process.env.NEXT_PUBLIC_MEMBERSHIP_REGISTRY_ADDRESS?.trim() ||
-    "0x5C36855e89adAe6D582865a028bce7B67FE2BDF0") as Address,
+    "0xA8CEE75f7CF4C04291cFeD906BDC7c39041ee937") as Address,
   AlizeStaking: (process.env.NEXT_PUBLIC_ALIZE_STAKING_ADDRESS?.trim() ||
-    "0xAf7bd07B97acA714315D4F7a37700709CA98728d") as Address,
+    "0x275becC3773AC5401d75B34deB23fc0639455691") as Address,
   ImpactCertificate: (process.env.NEXT_PUBLIC_IMPACT_CERTIFICATE_ADDRESS?.trim() ||
-    "0x2B0914f791670a86743FBeE671B029838Eb6013a") as Address,
+    "0x534644De1029380735370B7Fe5C627BEE265e1dd") as Address,
   ActionValidator: (process.env.NEXT_PUBLIC_ACTION_VALIDATOR_ADDRESS?.trim() ||
-    "0x03cb51F655bF9BBc186dB27343Ee3A22835bf09E") as Address,
+    "0xFabDd3E2bC780BE19a247999b51be66846A89014") as Address,
   SupportCoupon: (process.env.NEXT_PUBLIC_SUPPORT_COUPON_ADDRESS?.trim() ||
-    "0xD4E326E9799CDbFc0E319168ec88f33F86008c25") as Address,
+    "0xf8eDF3d0f440D99920eA363141B335F96b8eD11e") as Address,
   CampaignManager: (process.env.NEXT_PUBLIC_CAMPAIGN_MANAGER_ADDRESS?.trim() ||
-    "0x7Ac76E21476406DC5b5d9803cE4E69fa598DD6ec") as Address,
+    "0xFD7a3eb33e3590F10576CFA2dec879EBA7b8F1A7") as Address,
   PriceOracle: (process.env.NEXT_PUBLIC_PRICE_ORACLE_ADDRESS?.trim() ||
-    "0xfE3bD928c4a787EF3EF36728F939881a873fBF98") as Address,
+    "0xddefffcbDBd281f5e591738546F693703690e437") as Address,
+  EditorialImpactIndex: (process.env.NEXT_PUBLIC_EDITORIAL_IMPACT_INDEX_ADDRESS?.trim() ||
+    "0xDc8014386BadCe50aC016D2cCCa2CC11E0034644") as Address,
 } as const;
 
 const envEntryPoint = process.env.NEXT_PUBLIC_ENTRYPOINT_ADDRESS?.trim();
@@ -725,6 +729,37 @@ export const ACTION_VALIDATOR_ABI = [
   },
   {
     type: "function",
+    name: "validateNewsAction",
+    stateMutability: "nonpayable",
+    inputs: [
+      {
+        name: "request",
+        type: "tuple",
+        components: [
+          { name: "member", type: "address" },
+          { name: "cardId", type: "uint256" },
+          { name: "serviceId", type: "uint256" },
+          { name: "venue", type: "address" },
+          {
+            name: "location",
+            type: "tuple",
+            components: [
+              { name: "countryCode", type: "bytes2" },
+              { name: "regionCode", type: "bytes3" },
+              { name: "subdivisionCode", type: "bytes3" },
+            ],
+          },
+          { name: "nonce", type: "uint256" },
+          { name: "deadline", type: "uint256" },
+        ],
+      },
+      { name: "signature", type: "bytes" },
+      { name: "newsId", type: "bytes32" },
+    ],
+    outputs: [],
+  },
+  {
+    type: "function",
     name: "recordRealization",
     stateMutability: "nonpayable",
     inputs: [
@@ -924,6 +959,199 @@ export const SUPPORT_COUPON_ABI = [
       { name: "paymentSignature", type: "bytes" },
     ],
     outputs: [{ name: "couponId", type: "bytes32" }],
+  },
+] as const;
+
+export const EDITORIAL_IMPACT_INDEX_ABI = [
+  {
+    type: "function",
+    name: "hasRole",
+    stateMutability: "view",
+    inputs: [
+      { name: "role", type: "bytes32" },
+      { name: "account", type: "address" },
+    ],
+    outputs: [{ name: "", type: "bool" }],
+  },
+  {
+    type: "function",
+    name: "configVersion",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ name: "", type: "uint32" }],
+  },
+  {
+    type: "function",
+    name: "getConfig",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [
+      {
+        name: "",
+        type: "tuple",
+        components: [
+          { name: "configVersion", type: "uint32" },
+          { name: "baseMultiplierBps", type: "uint16" },
+          { name: "maxBonusMultiplierBps", type: "uint16" },
+          {
+            name: "qualityWeights",
+            type: "tuple",
+            components: [
+              { name: "hasImageBps", type: "uint16" },
+              { name: "hasCarouselBps", type: "uint16" },
+              { name: "hasCalibratedSummaryBps", type: "uint16" },
+              { name: "hasLongContentBps", type: "uint16" },
+              { name: "hasDateRangeBps", type: "uint16" },
+              { name: "hasPracticalInfoBps", type: "uint16" },
+              { name: "moderatorValidatedBps", type: "uint16" },
+            ],
+          },
+          {
+            name: "subIrcWeights",
+            type: "tuple",
+            components: [
+              { name: "pointsPerScanBps", type: "uint16" },
+              { name: "maxScanPointsBps", type: "uint16" },
+              { name: "pointsPerShareBps", type: "uint16" },
+              { name: "maxSharePointsBps", type: "uint16" },
+            ],
+          },
+          {
+            name: "visibilityWeights",
+            type: "tuple",
+            components: [
+              { name: "editorialWeightBps", type: "uint16" },
+              { name: "freshnessWeightBps", type: "uint16" },
+              { name: "dynamicsWeightBps", type: "uint16" },
+              { name: "proximityWeightBps", type: "uint16" },
+              { name: "discoveryWindowDays", type: "uint16" },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  {
+    type: "function",
+    name: "getNewsRecord",
+    stateMutability: "view",
+    inputs: [{ name: "newsId", type: "bytes32" }],
+    outputs: [
+      {
+        name: "",
+        type: "tuple",
+        components: [
+          { name: "author", type: "address" },
+          { name: "anchoredAt", type: "uint64" },
+          { name: "qualityFlags", type: "uint8" },
+          { name: "status", type: "uint8" },
+          { name: "cachedMultiplierBps", type: "uint16" },
+          { name: "contentHash", type: "bytes32" },
+          { name: "uniqueScanCount", type: "uint32" },
+          { name: "uniqueShareCount", type: "uint32" },
+          { name: "configVersionAtAnchor", type: "uint32" },
+          { name: "updatedAt", type: "uint64" },
+          { name: "cachedSubIrcBps", type: "uint16" },
+        ],
+      },
+    ],
+  },
+  {
+    type: "function",
+    name: "getLiveNewsMetrics",
+    stateMutability: "view",
+    inputs: [{ name: "newsId", type: "bytes32" }],
+    outputs: [
+      { name: "qualityBps", type: "uint16" },
+      { name: "multiplierBps", type: "uint16" },
+      { name: "subIrcBps", type: "uint16" },
+      { name: "scanPointsBps", type: "uint16" },
+      { name: "sharePointsBps", type: "uint16" },
+    ],
+  },
+  {
+    type: "function",
+    name: "hasScanned",
+    stateMutability: "view",
+    inputs: [
+      { name: "newsId", type: "bytes32" },
+      { name: "member", type: "address" },
+    ],
+    outputs: [{ name: "", type: "bool" }],
+  },
+  {
+    type: "function",
+    name: "hasShared",
+    stateMutability: "view",
+    inputs: [
+      { name: "newsId", type: "bytes32" },
+      { name: "member", type: "address" },
+    ],
+    outputs: [{ name: "", type: "bool" }],
+  },
+  {
+    type: "function",
+    name: "anchorNews",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "newsId", type: "bytes32" },
+      { name: "author", type: "address" },
+      { name: "contentHash", type: "bytes32" },
+      { name: "qualityFlags", type: "uint8" },
+      { name: "preValidated", type: "bool" },
+    ],
+    outputs: [],
+  },
+  {
+    type: "function",
+    name: "updateNewsEditorial",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "newsId", type: "bytes32" },
+      { name: "newContentHash", type: "bytes32" },
+      { name: "newQualityFlags", type: "uint8" },
+      { name: "resetValidation", type: "bool" },
+    ],
+    outputs: [],
+  },
+  {
+    type: "function",
+    name: "recordVerifiedScan",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "newsId", type: "bytes32" },
+      { name: "member", type: "address" },
+      { name: "proofRef", type: "bytes32" },
+    ],
+    outputs: [{ name: "newSubIrcBps", type: "uint16" }],
+  },
+  {
+    type: "function",
+    name: "recordVerifiedShare",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "newsId", type: "bytes32" },
+      { name: "member", type: "address" },
+    ],
+    outputs: [{ name: "newSubIrcBps", type: "uint16" }],
+  },
+  {
+    type: "function",
+    name: "validateNews",
+    stateMutability: "nonpayable",
+    inputs: [{ name: "newsId", type: "bytes32" }],
+    outputs: [],
+  },
+  {
+    type: "function",
+    name: "setNewsStatus",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "newsId", type: "bytes32" },
+      { name: "newStatus", type: "uint8" },
+      { name: "reasonHash", type: "bytes32" },
+    ],
+    outputs: [],
   },
 ] as const;
 

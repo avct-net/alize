@@ -16,7 +16,13 @@ import {
   Sparkles,
   Ticket,
 } from "lucide-react";
-import { encodeFunctionData, type Address, type Hex } from "viem";
+import {
+  encodeFunctionData,
+  keccak256,
+  toBytes,
+  type Address,
+  type Hex,
+} from "viem";
 import {
   useAccount,
   usePublicClient,
@@ -260,7 +266,11 @@ export function QrScannerPanel({
       deadline: bigint;
     },
     signature: Hex,
+    newsId?: string,
   ): Promise<Hex> => {
+    const trimmedNewsId = newsId?.trim();
+    const newsKey = trimmedNewsId ? keccak256(toBytes(trimmedNewsId)) : null;
+
     if (session.authMethod === "metamask") {
       if (!isConnected) {
         throw new Error(
@@ -269,13 +279,21 @@ export function QrScannerPanel({
       }
       setStatusMessage("Envoi de la transaction sur Alize L1…");
       await ensureActiveChainInWallet();
-      const txHash = await writeContractAsync({
-        chainId: activeChainId,
-        address: CONTRACT_ADDRESSES.ActionValidator,
-        abi: ACTION_VALIDATOR_ABI,
-        functionName: "validateAction",
-        args: [request, signature],
-      });
+      const txHash = newsKey
+        ? await writeContractAsync({
+            chainId: activeChainId,
+            address: CONTRACT_ADDRESSES.ActionValidator,
+            abi: ACTION_VALIDATOR_ABI,
+            functionName: "validateNewsAction",
+            args: [request, signature, newsKey],
+          })
+        : await writeContractAsync({
+            chainId: activeChainId,
+            address: CONTRACT_ADDRESSES.ActionValidator,
+            abi: ACTION_VALIDATOR_ABI,
+            functionName: "validateAction",
+            args: [request, signature],
+          });
       if (publicClient) {
         setStatusMessage("Attente de confirmation on-chain…");
         await publicClient.waitForTransactionReceipt({ hash: txHash });
@@ -292,18 +310,24 @@ export function QrScannerPanel({
 
     const aaIdentifier = `${session.authMethod}:${session.email || session.address}`;
     setStatusMessage("Envoi ERC-4337 sponsorisé (0 gas)…");
-    const callData = encodeFunctionData({
-      abi: ACTION_VALIDATOR_ABI,
-      functionName: "validateAction",
-      args: [request, signature],
-    });
+    const callData = newsKey
+      ? encodeFunctionData({
+          abi: ACTION_VALIDATOR_ABI,
+          functionName: "validateNewsAction",
+          args: [request, signature, newsKey],
+        })
+      : encodeFunctionData({
+          abi: ACTION_VALIDATOR_ABI,
+          functionName: "validateAction",
+          args: [request, signature],
+        });
     const aaResult = await sendSponsoredAlizeUserOp({
       publicClient,
       chainId: activeChainId,
       identifier: aaIdentifier,
       target: CONTRACT_ADDRESSES.ActionValidator,
       data: callData,
-      callGasLimit: 1_600_000n,
+      callGasLimit: 1_800_000n,
     });
     return aaResult.txHash;
   };
@@ -408,7 +432,26 @@ export function QrScannerPanel({
         });
       }
 
-      const txHash = await submitValidateActionOnChain(request, signature);
+      const txHash = await submitValidateActionOnChain(
+        request,
+        signature,
+        action.newsId,
+      );
+
+      // Link verified on-chain QR scan to the news item's Sub-IRC (activates latent editorial multiplier)
+      if (action.newsId) {
+        fetch("/api/news/scan", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            newsId: action.newsId,
+            memberAddress,
+            txHash,
+          }),
+        }).catch(() => {
+          // Non-blocking: on-chain validation already succeeded
+        });
+      }
 
       const item: RecordedActivityItem = {
         id: `act-${Date.now()}`,

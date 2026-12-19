@@ -185,6 +185,15 @@ export default function HomeScreen() {
           onSeeAll={() =>
             router.push("/(tabs)/ecosystem/news", { withAnchor: true })
           }
+          onOpenNews={(item) =>
+            router.push(
+              {
+                pathname: "/(tabs)/ecosystem/news-detail",
+                params: { id: item.id },
+              },
+              { withAnchor: true },
+            )
+          }
         />
 
         {/* Active Campaign horizontal strip */}

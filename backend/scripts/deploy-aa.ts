@@ -109,6 +109,7 @@ export async function deployAlizeAA(connection: NetworkConnection) {
       "AlizeTreasury",
       "CampaignManager",
       "SupportCoupon",
+      "EditorialImpactIndex",
     ];
     for (const name of targetNames) {
       const addr = c[name];

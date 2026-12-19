@@ -1,6 +1,6 @@
 {
-  "id": "member-a2739dad886e",
-  "address": "0xa2739DAD886e5390Eb99a12ca74A2D057e79878B",
+  "id": "member-996a6bb24263",
+  "address": "0x996A6Bb24263558678a4782bc51090ec385B5B94",
   "cardId": "8",
   "memberType": 6,
   "name": "Camille Delacroix",
@@ -21,5 +21,5 @@
   "description": "Adhérente culturelle active en Occitanie participant aux expositions et rencontres du réseau Alize.",
   "isBoostable": false,
   "isActive": true,
-  "createdAt": "2026-12-14T16:31:15.573Z"
+  "createdAt": "2026-12-19T00:17:16.802Z"
 }

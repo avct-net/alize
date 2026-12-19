@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import {
   Activity,
   Award,
@@ -14,6 +15,8 @@ import {
   Loader2,
   MapPin,
   Megaphone,
+  PlusCircle,
+  QrCode,
   Search,
   Share2,
   ShieldCheck,
@@ -21,6 +24,7 @@ import {
   Star,
   Target,
   Ticket,
+  X,
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import {
@@ -59,8 +63,12 @@ import {
 } from "@/lib/geo";
 import { getMemberTypeMeta, MemberTypeId } from "@/lib/memberTypes";
 import {
+  computeNewsGeoScopeCounts,
+  filterAndSortNews,
   formatNewsDateRange,
+  getNewsGallery,
   NEWS_TYPE_VALUES,
+  type NewsGeoScope,
   type NewsItem,
   type NewsType,
 } from "@/lib/newsTypes";
@@ -96,13 +104,12 @@ interface EcosystemViewProps {
   scannedActivities: RecordedActivityItem[];
   onActionRecorded: (item: RecordedActivityItem) => void;
   onOpenQrScanner?: () => void;
+  canCreateNews?: boolean;
+  onCreateNews?: () => void;
 }
 
 type DirectoryFilter = "all" | "dept" | "venues" | "artists" | "networks";
 type NewsFilter = "all" | NewsType;
-type IrcThresholdFilter = 0 | 70 | 80 | 90;
-
-const IRC_THRESHOLDS: readonly IrcThresholdFilter[] = [0, 70, 80, 90] as const;
 
 function SubViewHeader({
   title,
@@ -140,6 +147,8 @@ export function EcosystemView({
   scannedActivities,
   onActionRecorded,
   onOpenQrScanner,
+  canCreateNews = false,
+  onCreateNews,
 }: EcosystemViewProps) {
   const { locale, t } = useI18n();
   const publicClient = usePublicClient({ chainId: activeChainId });
@@ -166,10 +175,10 @@ export function EcosystemView({
     useState<DirectoryFilter>("all");
   const [expandedActorId, setExpandedActorId] = useState<string | null>(null);
 
-  // News filters (type + IRC threshold + region)
+  // News filters (Level 1: news type, Level 2: territorial scope)
   const [newsFilter, setNewsFilter] = useState<NewsFilter>("all");
-  const [newsMinIrc, setNewsMinIrc] = useState<IrcThresholdFilter>(0);
-  const [newsRegionOnly, setNewsRegionOnly] = useState(false);
+  const [newsGeoScope, setNewsGeoScope] = useState<NewsGeoScope>("country");
+  const [qrModalNews, setQrModalNews] = useState<NewsItem | null>(null);
 
   // Local PoC persistence for extra supports
   const memberKey = membership.memberAddress.toLowerCase();
@@ -242,7 +251,22 @@ export function EcosystemView({
     async function loadNews() {
       setLoadingNews(true);
       try {
-        const res = await fetch("/api/news?scope=public", {
+        const userRegion =
+          membership.location.regionCode ||
+          resolveRegionCode(
+            membership.location.countryCode,
+            membership.location.departmentCode,
+          );
+        const params = new URLSearchParams({
+          scope: "public",
+          sort: "relevance",
+          country: membership.location.countryCode || "FR",
+        });
+        if (userRegion) params.set("region", userRegion);
+        if (membership.location.departmentCode) {
+          params.set("department", membership.location.departmentCode);
+        }
+        const res = await fetch(`/api/news?${params.toString()}`, {
           cache: "no-store",
         });
         if (!res.ok) return;
@@ -260,7 +284,12 @@ export function EcosystemView({
     return () => {
       cancelled = true;
     };
-  }, [section]);
+  }, [
+    section,
+    membership.location.countryCode,
+    membership.location.regionCode,
+    membership.location.departmentCode,
+  ]);
 
   useEffect(() => {
     let cancelled = false;
@@ -291,7 +320,7 @@ export function EcosystemView({
 
     const shareUrl =
       typeof window !== "undefined"
-        ? `${window.location.origin}/?news=${encodeURIComponent(item.id)}`
+        ? `${window.location.origin}/news/${encodeURIComponent(item.id)}`
         : "";
     const shareText = `${item.title} — ${item.authorName} (${item.locationLabel})\n${item.summary}`;
 
@@ -413,10 +442,11 @@ export function EcosystemView({
                 primaryType: "AccessRequest",
                 message: request,
               });
+              const newsKey = keccak256(toBytes(item.id.trim()));
               const callData = encodeFunctionData({
                 abi: ACTION_VALIDATOR_ABI,
-                functionName: "validateAction",
-                args: [request, sig],
+                functionName: "validateNewsAction",
+                args: [request, sig, newsKey],
               });
               const aaRes = await sendSponsoredAlizeUserOp({
                 publicClient,
@@ -424,7 +454,7 @@ export function EcosystemView({
                 identifier: aaIdentifier,
                 target: CONTRACT_ADDRESSES.ActionValidator,
                 data: callData,
-                callGasLimit: 1_600_000n,
+                callGasLimit: 1_800_000n,
               });
               onChainTxHash = aaRes.txHash;
             } catch {
@@ -787,45 +817,69 @@ export function EcosystemView({
 
   // 2. ACTUALITÉ
   if (section === "news") {
-    const userRegionCode =
+    const countryCode = (membership.location.countryCode || "FR").toUpperCase();
+    const departmentCode = (
+      membership.location.departmentCode || ""
+    ).toUpperCase();
+    const regionCode = (
       membership.location.regionCode ||
-      resolveRegionCode(
-        membership.location.countryCode,
-        membership.location.departmentCode,
-      );
+      resolveRegionCode(countryCode, departmentCode)
+    ).toUpperCase();
+    const geoContext = { countryCode, regionCode, departmentCode };
 
-    const presentTypes = new Set(newsItems.map((i) => i.newsType));
-    const filterCategories: { id: NewsFilter; label: string }[] = [
-      { id: "all", label: t("dapp.ecosystem.news.filterAll") },
-      ...NEWS_TYPE_VALUES.filter((typeKey) => presentTypes.has(typeKey)).map(
-        (typeKey) => ({
-          id: typeKey as NewsFilter,
-          label: t(`dapp.ecosystem.news.types.${typeKey}`),
-        }),
-      ),
-    ];
+    const presentTypes = new Set(newsItems.map((item) => item.newsType));
+    const availableNewsTypes = NEWS_TYPE_VALUES.filter((val) =>
+      presentTypes.has(val),
+    );
+    const effectiveNewsFilter: NewsFilter =
+      newsFilter === "all" || presentTypes.has(newsFilter) ? newsFilter : "all";
 
-    const visibleNews = newsItems
-      .filter((item) => {
-        if (newsFilter !== "all" && item.newsType !== newsFilter) return false;
-        if ((item.authorIrcScore ?? 50) < newsMinIrc) return false;
-        if (newsRegionOnly && userRegionCode) {
-          if (
-            item.regionCode !== userRegionCode ||
-            (item.countryCode || "FR") !== membership.location.countryCode
-          ) {
-            return false;
-          }
-        }
-        return true;
-      })
-      .sort((a, b) => {
-        const ircDiff = (b.authorIrcScore ?? 0) - (a.authorIrcScore ?? 0);
-        if (ircDiff !== 0) return ircDiff;
-        return (
-          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-        );
-      });
+    const geoCounts = computeNewsGeoScopeCounts(
+      newsItems,
+      effectiveNewsFilter,
+      geoContext,
+    );
+
+    const effectiveGeoScope: NewsGeoScope =
+      geoCounts[newsGeoScope] > 0
+        ? newsGeoScope
+        : newsGeoScope === "dept" && geoCounts.region > 0
+          ? "region"
+          : "country";
+
+    const countryLabel =
+      countryCode === "FR"
+        ? t("dapp.ecosystem.news.inFrance")
+        : t("dapp.ecosystem.news.inCountry", {
+            country: membership.location.countryLabel || countryCode,
+          });
+
+    const geoScopeOptions: { id: NewsGeoScope; label: string; count: number }[] =
+      [
+        {
+          id: "country",
+          label: countryLabel,
+          count: geoCounts.country,
+        },
+        {
+          id: "region",
+          label: t("dapp.ecosystem.news.myRegionOnly"),
+          count: geoCounts.region,
+        },
+        {
+          id: "dept",
+          label: t("dapp.ecosystem.news.myDepartment"),
+          count: geoCounts.dept,
+        },
+      ];
+
+    const visibleNews = filterAndSortNews(
+      newsItems,
+      effectiveNewsFilter,
+      effectiveGeoScope,
+      geoContext,
+      "relevance",
+    );
 
     return (
       <div className="flex flex-col">
@@ -833,60 +887,67 @@ export function EcosystemView({
           title={t("dapp.ecosystem.menu.newsTitle")}
           onBack={() => onSelectSection("main")}
         />
-        <div className="space-y-4 px-4 py-4 lg:mx-auto lg:w-full lg:max-w-5xl lg:px-8 lg:py-6">
-          {/* IRC threshold + region filter bar */}
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] font-medium text-neutral-500 dark:text-neutral-400">
-              {t("dapp.home.regionalNews.ircFilterLabel")}
-            </span>
-            {IRC_THRESHOLDS.map((threshold) => (
-              <button
-                key={threshold}
-                type="button"
-                onClick={() => setNewsMinIrc(threshold)}
-                className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
-                  newsMinIrc === threshold
-                    ? "bg-[#00A4EB] text-white dark:bg-[#14C0EB] dark:text-black"
-                    : "bg-neutral-100 text-neutral-700 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-300"
-                }`}
-              >
-                {threshold === 0
-                  ? t("dapp.home.regionalNews.ircAll")
-                  : `IRC ≥ ${threshold}`}
-              </button>
-            ))}
-            {userRegionCode && (
-              <button
-                type="button"
-                onClick={() => setNewsRegionOnly((prev) => !prev)}
-                className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-medium transition ${
-                  newsRegionOnly
-                    ? "bg-black text-white dark:bg-white dark:text-black"
-                    : "bg-neutral-100 text-neutral-700 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-300"
-                }`}
-              >
-                <MapPin className="h-3 w-3" />
-                <span>{t("dapp.ecosystem.news.myRegionOnly")}</span>
-              </button>
-            )}
+        <div className="space-y-3.5 px-4 py-4 lg:mx-auto lg:w-full lg:max-w-5xl lg:px-8 lg:py-6">
+          {/* Create News CTA matching mobile */}
+          {canCreateNews && onCreateNews && (
+            <button
+              type="button"
+              onClick={onCreateNews}
+              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-black py-3.5 text-sm font-semibold text-white transition hover:bg-neutral-800 active:scale-[0.99] dark:bg-white dark:text-black dark:hover:bg-neutral-200"
+            >
+              <PlusCircle className="h-4 w-4" strokeWidth={2} />
+              <span>{t("dapp.home.news.createRowTitle")}</span>
+            </button>
+          )}
+
+          {/* Filter Level 1: News Type (only types with at least 1 news item) */}
+          <div className="no-scrollbar flex gap-2 overflow-x-auto pb-0.5">
+            {(["all", ...availableNewsTypes] as const).map((val) => {
+              const active = effectiveNewsFilter === val;
+              const label =
+                val === "all"
+                  ? t("dapp.ecosystem.news.filterAll")
+                  : t(`dapp.ecosystem.news.types.${val}`);
+              return (
+                <button
+                  key={val}
+                  type="button"
+                  onClick={() => setNewsFilter(val)}
+                  className={`shrink-0 rounded-full px-3.5 py-2 text-xs font-semibold transition ${
+                    active
+                      ? "bg-black text-white dark:bg-white dark:text-black"
+                      : "bg-neutral-100 text-neutral-700 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-300"
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
           </div>
 
-          {/* News type filter pills */}
-          <div className="flex flex-wrap gap-1.5">
-            {filterCategories.map((cat) => (
-              <button
-                key={cat.id}
-                type="button"
-                onClick={() => setNewsFilter(cat.id)}
-                className={`rounded-full px-3 py-1.5 text-xs font-medium transition ${
-                  newsFilter === cat.id
-                    ? "bg-black text-white dark:bg-white dark:text-black"
-                    : "bg-neutral-100 text-neutral-700 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-300"
-                }`}
-              >
-                {cat.label}
-              </button>
-            ))}
+          {/* Filter Level 2: Territorial scope (En France, Ma région, Mon département) */}
+          <div className="no-scrollbar flex gap-2 overflow-x-auto pb-0.5">
+            {geoScopeOptions.map((opt) => {
+              const isEmpty = opt.count === 0;
+              const active = !isEmpty && effectiveGeoScope === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  disabled={isEmpty}
+                  onClick={() => setNewsGeoScope(opt.id)}
+                  className={`shrink-0 rounded-full px-3.5 py-2 text-xs font-semibold transition ${
+                    isEmpty
+                      ? "cursor-not-allowed bg-neutral-100 text-neutral-400 opacity-45 dark:bg-neutral-800 dark:text-neutral-500"
+                      : active
+                        ? "bg-[#00A4EB] text-white dark:bg-[#14C0EB] dark:text-black"
+                        : "bg-neutral-100 text-neutral-700 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-300"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
           </div>
 
           {loadingNews ? (
@@ -899,98 +960,105 @@ export function EcosystemView({
               {t("dapp.ecosystem.news.empty")}
             </div>
           ) : (
-            <div className="space-y-3.5 lg:grid lg:grid-cols-2 lg:items-start lg:gap-5 lg:space-y-0">
+            <div className="space-y-4 lg:grid lg:grid-cols-2 lg:items-start lg:gap-5 lg:space-y-0">
               {visibleNews.map((item) => {
                 const alreadyShared = (item.sharedBy ?? []).some(
                   (addr) => addr.toLowerCase() === memberKey,
                 );
                 const isSharing = sharingNewsId === item.id;
+                const gallery = getNewsGallery(item);
+                const coverUrl = gallery[0]?.url ?? item.imageUrl;
 
                 return (
                   <article
                     key={item.id}
-                    className="overflow-hidden rounded-2xl border border-neutral-100 bg-white shadow-[0_4px_16px_rgba(0,0,0,0.05)] dark:border-neutral-800 dark:bg-neutral-900 dark:shadow-none"
+                    className="overflow-hidden rounded-[20px] border border-neutral-200/80 bg-white shadow-[0_2px_14px_rgba(0,0,0,0.04)] transition hover:border-neutral-300 dark:border-neutral-800 dark:bg-neutral-900 dark:shadow-none"
                   >
-                    <div className="relative h-36 w-full bg-neutral-100 dark:bg-neutral-800">
-                      {item.imageUrl ? (
-                        <img
-                          src={item.imageUrl}
-                          alt={item.title}
-                          className="h-full w-full object-cover"
-                        />
-                      ) : (
-                        <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-neutral-900 to-neutral-700 text-white/70">
-                          <Megaphone className="h-8 w-8" strokeWidth={1.5} />
-                        </div>
-                      )}
-                      <span className="absolute top-2.5 left-2.5 rounded-full bg-black/80 px-2.5 py-0.5 text-[10px] font-semibold text-white">
-                        {t(`dapp.ecosystem.news.types.${item.newsType}`)}
-                      </span>
-                      <span className="absolute top-2.5 right-2.5 rounded-full bg-white/95 px-2.5 py-0.5 text-[11px] font-bold tabular-nums text-neutral-950 shadow-xs">
-                        IRC {(item.authorIrcScore ?? 50).toFixed(1)}
-                      </span>
-                    </div>
+                    <Link
+                      href={`/news/${encodeURIComponent(item.id)}`}
+                      className="block"
+                    >
+                      <div className="h-44 w-full bg-neutral-100 dark:bg-neutral-800">
+                        {coverUrl ? (
+                          <img
+                            src={coverUrl}
+                            alt={item.title}
+                            className="h-full w-full object-cover"
+                          />
+                        ) : (
+                          <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-neutral-900 to-neutral-700 text-white/70">
+                            <Megaphone className="h-8 w-8" strokeWidth={1.5} />
+                          </div>
+                        )}
+                      </div>
+                    </Link>
 
-                    <div className="p-4">
-                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-neutral-500 dark:text-neutral-400">
-                        <CalendarDays className="h-3.5 w-3.5 shrink-0" />
-                        <span>
-                          {formatNewsDateRange(
-                            item.startDate,
-                            item.endDate,
-                            locale,
-                          )}
+                    <div className="space-y-2.5 p-4">
+                      {/* Row 1: Type badge on left + blue IRC score on right */}
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="rounded-full bg-neutral-100 px-3 py-1 text-[11px] font-semibold text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">
+                          {t(`dapp.ecosystem.news.types.${item.newsType}`)}
                         </span>
-                        <span>•</span>
-                        <span>{item.locationLabel}</span>
+                        <span className="text-[13px] font-bold tabular-nums text-[#00A4EB] dark:text-[#14C0EB]">
+                          {t("dapp.newsDetail.subIrcBadge", {
+                            score: (item.newsIrcScore ?? 0).toFixed(1),
+                          })}
+                        </span>
                       </div>
 
-                      <h2 className="mt-1.5 text-[15px] font-bold leading-snug text-neutral-950 dark:text-white">
+                      {/* Title */}
+                      <Link
+                        href={`/news/${encodeURIComponent(item.id)}`}
+                        className="block text-[17px] leading-snug font-bold text-neutral-950 transition hover:text-[#00A4EB] dark:text-white dark:hover:text-[#14C0EB]"
+                      >
                         {item.title}
-                      </h2>
+                      </Link>
 
-                      <div className="mt-0.5 text-xs font-medium text-neutral-600 dark:text-neutral-300">
+                      {/* Author */}
+                      <div className="text-[13px] font-semibold text-neutral-700 dark:text-neutral-300">
                         {item.authorName}
-                        {item.authorSigle ? ` (${item.authorSigle})` : ""}
                       </div>
 
-                      <p className="mt-2 text-xs leading-relaxed text-neutral-500 dark:text-neutral-400">
-                        {item.summary}
-                      </p>
-
-                      {/* Share action + IRC score & mini QR */}
-                      <div className="mt-3.5 flex items-center justify-between gap-2 border-t border-neutral-100 pt-3 dark:border-neutral-800">
-                        <div className="flex items-center gap-2.5">
-                          <span className="inline-flex rounded bg-white p-0.5 ring-1 ring-neutral-200/80 dark:ring-neutral-700">
-                            <QRCodeSVG
-                              value={buildNewsActionQrPayload(item)}
-                              size={24}
-                              level="L"
-                              bgColor="#ffffff"
-                              fgColor="#0a0a0a"
-                            />
+                      {/* Date + Location */}
+                      <div className="flex flex-wrap items-center gap-3 text-[12px] text-neutral-500 dark:text-neutral-400">
+                        <span className="inline-flex items-center gap-1">
+                          <CalendarDays className="h-3.5 w-3.5 shrink-0" />
+                          <span>
+                            {formatNewsDateRange(
+                              item.startDate,
+                              item.endDate,
+                              locale,
+                            )}
                           </span>
-                          <span className="text-[11px] text-neutral-500 dark:text-neutral-400">
-                            {t("dapp.ecosystem.news.sharesCount", {
-                              count: item.shareCount ?? 0,
-                            })}
-                          </span>
-                        </div>
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <MapPin className="h-3.5 w-3.5 shrink-0" />
+                          <span>{item.locationLabel}</span>
+                        </span>
+                      </div>
 
+                      {/* Summary */}
+                      <Link
+                        href={`/news/${encodeURIComponent(item.id)}`}
+                        className="block"
+                      >
+                        <p className="line-clamp-3 text-[13.5px] leading-relaxed text-neutral-600 dark:text-neutral-300">
+                          {item.summary}
+                        </p>
+                      </Link>
+
+                      {/* Bottom divider + 2 equal pill buttons: Partager (N) + QR IRC/ICE */}
+                      <div className="grid grid-cols-2 gap-2.5 border-t border-neutral-100 pt-3 dark:border-neutral-800">
                         <button
                           type="button"
                           disabled={isSharing}
                           onClick={() => handleShareNews(item)}
-                          className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition disabled:opacity-50 ${
-                            alreadyShared
-                              ? "border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300"
-                              : "bg-black text-white hover:bg-neutral-800 dark:bg-white dark:text-black dark:hover:bg-neutral-200"
-                          }`}
+                          className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-neutral-100 px-3 py-2.5 text-[12.5px] font-semibold text-neutral-900 transition hover:bg-neutral-200 disabled:opacity-50 dark:bg-neutral-800 dark:text-white dark:hover:bg-neutral-700"
                         >
                           {isSharing ? (
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            <Loader2 className="h-3.5 w-3.5 animate-spin text-[#00A4EB]" />
                           ) : alreadyShared ? (
-                            <Check className="h-3.5 w-3.5" />
+                            <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
                           ) : (
                             <Share2 className="h-3.5 w-3.5" />
                           )}
@@ -998,15 +1066,24 @@ export function EcosystemView({
                             {alreadyShared
                               ? t("dapp.ecosystem.news.sharedBtn")
                               : t("dapp.ecosystem.news.shareBtn")}
+                            {(item.shareCount ?? 0) > 0
+                              ? ` (${item.shareCount})`
+                              : ""}
                           </span>
-                          <span className="rounded-full bg-white/20 px-1.5 py-0.5 text-[9px] font-bold dark:bg-black/15">
-                            +IRC / +ICE
-                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setQrModalNews(item)}
+                          className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-neutral-100 px-3 py-2.5 text-[12.5px] font-semibold text-[#00A4EB] transition hover:bg-neutral-200 dark:bg-neutral-800 dark:text-[#14C0EB] dark:hover:bg-neutral-700"
+                        >
+                          <QrCode className="h-3.5 w-3.5" />
+                          <span>QR IRC/ICE</span>
                         </button>
                       </div>
 
                       {shareToast?.id === item.id && (
-                        <div className="mt-2.5 flex items-center gap-1.5 rounded-xl bg-emerald-50 px-3 py-2 text-[11px] font-medium text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
+                        <div className="flex items-center gap-1.5 rounded-xl bg-emerald-50 px-3 py-2 text-[11px] font-medium text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
                           <Sparkles className="h-3.5 w-3.5 shrink-0" />
                           <span>{shareToast.message}</span>
                         </div>
@@ -1018,6 +1095,45 @@ export function EcosystemView({
             </div>
           )}
         </div>
+
+        {/* Enlarged QR Modal */}
+        {qrModalNews && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs"
+            onClick={() => setQrModalNews(null)}
+          >
+            <div
+              className="w-full max-w-sm space-y-4 rounded-3xl border border-neutral-200 bg-white p-6 text-center shadow-2xl dark:border-neutral-800 dark:bg-neutral-950"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-2 text-left">
+                <div className="text-sm font-bold text-neutral-950 dark:text-white">
+                  {qrModalNews.title}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setQrModalNews(null)}
+                  aria-label={t("common.close")}
+                  className="rounded-full p-1 text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="inline-flex rounded-2xl bg-white p-4 shadow-xs ring-1 ring-neutral-100">
+                <QRCodeSVG
+                  value={buildNewsActionQrPayload(qrModalNews)}
+                  size={210}
+                  level="M"
+                  bgColor="#ffffff"
+                  fgColor="#0a0a0a"
+                />
+              </div>
+              <p className="text-xs text-neutral-500 dark:text-neutral-400">
+                {t("dapp.home.regionalNews.qrHint")}
+              </p>
+            </div>
+          </div>
+        )}
       </div>
     );
   }

@@ -11,12 +11,15 @@ import {IService} from "../interfaces/IService.sol";
 import {IMembershipCard} from "../interfaces/IMembershipCard.sol";
 import {IMembershipRegistry} from "../interfaces/IMembershipRegistry.sol";
 import {IResilience} from "../interfaces/IResilience.sol";
+import {IDeferredImpactModule} from "../interfaces/IDeferredImpactModule.sol";
 import {
     AccessRequest,
     GeoLocation,
     ServiceLocationRule,
     ServiceRewardConfig,
     MODERATOR_ROLE,
+    DAO_ROLE,
+    UnauthorizedCaller,
     ZeroAddressNotAllowed,
     ZeroAmountNotAllowed,
     MemberNotActive,
@@ -64,6 +67,21 @@ contract ActionValidator is AccessControl, ReentrancyGuard, EIP712, IService {
 
     /// @notice Treasury address receiving foundation service reward shares.
     address public immutable treasury;
+
+    /// @notice Routing metadata for a registered deferred anti-farming impact module.
+    struct DeferredImpactRoute {
+        IDeferredImpactModule module;
+        bool isIrc;
+        uint8 primaryPillar;
+        uint8 secondaryPillar;
+        uint16 secondaryRatioBps;
+    }
+
+    /// @notice Canonical domain identifier for news editorial impact (`EditorialImpactIndex`).
+    bytes32 public constant EDITORIAL_DOMAIN_ID = keccak256("EDITORIAL");
+
+    /// @notice Registry of plug-and-play deferred anti-farming impact modules indexed by domainId.
+    mapping(bytes32 domainId => DeferredImpactRoute) public impactModules;
 
     /// @dev Consumed EIP-712 nonces per member signer.
     mapping(address member => mapping(uint256 nonce => bool)) private _usedNonces;
@@ -115,6 +133,148 @@ contract ActionValidator is AccessControl, ReentrancyGuard, EIP712, IService {
      * @inheritdoc IService
      */
     function validateAction(AccessRequest calldata request, bytes calldata signature) external nonReentrant {
+        _validateAndExecute(request, signature);
+    }
+
+    /**
+     * @inheritdoc IService
+     */
+    function validateNewsAction(
+        AccessRequest calldata request,
+        bytes calldata signature,
+        bytes32 newsId
+    ) external nonReentrant {
+        _validateAndExecute(request, signature);
+        (address beneficiary, uint16 multiplierBps, uint16 subScoreBps, bool routed) = _routeDeferredImpact(
+            request,
+            EDITORIAL_DOMAIN_ID,
+            newsId
+        );
+        if (routed) {
+            emit NewsActionValidated(newsId, request.member, beneficiary, request.serviceId, multiplierBps, subScoreBps);
+        }
+    }
+
+    /**
+     * @inheritdoc IService
+     */
+    function validateDeferredAction(
+        AccessRequest calldata request,
+        bytes calldata signature,
+        bytes32 domainId,
+        bytes32 targetId
+    ) external nonReentrant {
+        _validateAndExecute(request, signature);
+        _routeDeferredImpact(request, domainId, targetId);
+    }
+
+    /**
+     * @notice Backward-compatible getter returning the module registered under `EDITORIAL_DOMAIN_ID`.
+     */
+    function editorialImpactIndex() external view returns (address) {
+        return address(impactModules[EDITORIAL_DOMAIN_ID].module);
+    }
+
+    /**
+     * @inheritdoc IService
+     */
+    function setEditorialImpactIndex(address editorialImpactIndex_) external {
+        _setImpactModule(EDITORIAL_DOMAIN_ID, editorialImpactIndex_, true, 3, 1, 3_334);
+        emit EditorialImpactIndexUpdated(editorialImpactIndex_);
+    }
+
+    /**
+     * @inheritdoc IService
+     */
+    function setImpactModule(
+        bytes32 domainId,
+        address module,
+        bool isIrc,
+        uint8 primaryPillar,
+        uint8 secondaryPillar,
+        uint16 secondaryRatioBps
+    ) external {
+        _setImpactModule(domainId, module, isIrc, primaryPillar, secondaryPillar, secondaryRatioBps);
+    }
+
+    function _setImpactModule(
+        bytes32 domainId,
+        address module,
+        bool isIrc,
+        uint8 primaryPillar,
+        uint8 secondaryPillar,
+        uint16 secondaryRatioBps
+    ) private {
+        if (!hasRole(DEFAULT_ADMIN_ROLE, msg.sender) && !hasRole(DAO_ROLE, msg.sender)) {
+            revert UnauthorizedCaller(msg.sender);
+        }
+        impactModules[domainId] = DeferredImpactRoute({
+            module: IDeferredImpactModule(module),
+            isIrc: isIrc,
+            primaryPillar: primaryPillar,
+            secondaryPillar: secondaryPillar,
+            secondaryRatioBps: secondaryRatioBps
+        });
+        emit ImpactModuleUpdated(domainId, module, isIrc, primaryPillar, secondaryPillar, secondaryRatioBps);
+    }
+
+    function _routeDeferredImpact(
+        AccessRequest calldata request,
+        bytes32 domainId,
+        bytes32 targetId
+    ) private returns (address beneficiary, uint16 multiplierBps, uint16 subScoreBps, bool routed) {
+        DeferredImpactRoute storage route = impactModules[domainId];
+        IDeferredImpactModule mod = route.module;
+        if (address(mod) == address(0) || targetId == bytes32(0)) {
+            return (address(0), 0, 0, false);
+        }
+
+        uint256 baseSignal;
+        (beneficiary, baseSignal, multiplierBps, subScoreBps) = mod.recordVerifiedUsage(
+            targetId,
+            request.member,
+            request.serviceId,
+            bytes32(request.nonce)
+        );
+
+        if (beneficiary != address(0) && baseSignal > 0 && multiplierBps > 0) {
+            _forwardDeferred(domainId, beneficiary, baseSignal, multiplierBps, request.location);
+        }
+
+        emit DeferredActionValidated(
+            domainId,
+            targetId,
+            request.member,
+            beneficiary,
+            request.serviceId,
+            multiplierBps,
+            subScoreBps
+        );
+        return (beneficiary, multiplierBps, subScoreBps, true);
+    }
+
+    function _forwardDeferred(
+        bytes32 domainId,
+        address beneficiary,
+        uint256 baseSignal,
+        uint16 multiplierBps,
+        GeoLocation calldata location
+    ) private {
+        DeferredImpactRoute storage r = impactModules[domainId];
+        resilienceIndex.recordDeferredImpact(
+            domainId,
+            beneficiary,
+            r.isIrc,
+            r.primaryPillar,
+            r.secondaryPillar,
+            r.secondaryRatioBps,
+            baseSignal,
+            multiplierBps,
+            location
+        );
+    }
+
+    function _validateAndExecute(AccessRequest calldata request, bytes calldata signature) private {
         if (request.member == address(0)) {
             revert ZeroAddressNotAllowed();
         }

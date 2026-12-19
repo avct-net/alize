@@ -1,5 +1,44 @@
 import type { Address } from "viem";
+import {
+  sortNewsByMode,
+  type EditorialQualityChecks,
+  type NewsSortMode,
+  type NewsSubIrcBreakdown,
+  type VisibilityScoreBreakdown,
+} from "./editorialScoring";
 import type { MemberTypeId } from "./memberTypes";
+
+export {
+  BPS_DENOMINATOR,
+  computeNewsSubIrc,
+  computeNewsVisibilityScore,
+  DEFAULT_EDITORIAL_SCORING_CONFIG,
+  evaluateEditorialQuality,
+  sortNewsByMode,
+  type EditorialQualityChecks,
+  type EditorialQualityEvaluation,
+  type EditorialScoringConfig,
+  type NewsGeoPreference,
+  type NewsSortMode,
+  type NewsSubIrcBreakdown,
+  type VisibilityScoreBreakdown,
+} from "./editorialScoring";
+
+export const MAX_NEWS_IMAGES = 8;
+export const MAX_NEWS_CONTENT_LENGTH = 8000;
+
+export interface NewsImageItem {
+  url: string;
+  caption?: string;
+  alt?: string;
+}
+
+export interface NewsPracticalInfo {
+  venueAddress?: string;
+  openingHours?: string;
+  admission?: string;
+  externalUrl?: string;
+}
 
 export type NewsType =
   | "exhibition"
@@ -37,7 +76,14 @@ export interface NewsItem {
   startDate: string; // YYYY-MM-DD
   endDate?: string; // YYYY-MM-DD
   summary: string;
+  /** Optional rich editorial long body (up to 8,000 chars) displayed on the dedicated News page */
+  content?: string;
+  /** Cover image URL (mirrored from images[0].url for backward compatibility) */
   imageUrl?: string;
+  /** Ordered image gallery (up to 8 images) displayed as a carousel on the News page */
+  images?: NewsImageItem[];
+  /** Optional practical details (address, hours, admission, official link) */
+  practicalInfo?: NewsPracticalInfo;
   authorAddress: Address;
   authorName: string;
   authorSigle?: string;
@@ -46,7 +92,7 @@ export interface NewsItem {
   countryCode?: string;
   departmentCode?: string;
   regionCode?: string;
-  /** Enriched author IRC rate on a 0..100 scale (e.g. 95.2) */
+  /** Enriched author (structure) IRC rate on a 0..100 scale (e.g. 86.2) */
   authorIrcScore?: number;
   /** True when authorIrcScore came directly from on-chain ResilienceIndex */
   authorIrcOnChain?: boolean;
@@ -59,16 +105,68 @@ export interface NewsItem {
   moderatedAt?: string;
   validatedBy?: Address;
   validatedAt?: string;
-  /** IRC credit attributed on publication */
+  /** Legacy publication credit flags (kept for backward compatibility) */
   ircCredited?: boolean;
   ircDelta?: number;
   ircQualityChecks?: NewsQualityChecks;
   onChainRecorded?: boolean;
   onChainTxHash?: string;
+  /** Unique verified QR scans attached to this news item */
+  scanCount?: number;
+  scannedBy?: string[];
+  scanTxHashes?: string[];
   shareCount: number;
   sharedBy: string[];
+  /** Server-computed editorial completeness & LATENT multiplier (activated only on usage) */
+  editorialQualityBps?: number;
+  editorialQualityPercent?: number;
+  editorialMultiplierBps?: number;
+  editorialMultiplier?: number;
+  editorialQualityFlags?: number;
+  editorialChecks?: EditorialQualityChecks;
+  /** Dedicated News Sub-IRC (0..100, strictly usage-driven x latent editorial multiplier) */
+  newsIrcScore?: number;
+  newsIrcBreakdown?: NewsSubIrcBreakdown;
+  /** Composite discovery / visibility score (0..100) used for default feed ordering */
+  visibilityScore?: number;
+  visibilityBreakdown?: VisibilityScoreBreakdown;
+  scoringConfigVersion?: number;
+  scoringConfigSource?: "onchain" | "fallback";
+  /** Canonical keccak256 hash of editorial payload anchored on EditorialImpactIndex */
+  contentHash?: string;
+  editorialAnchoredOnChain?: boolean;
+  editorialAnchorTxHash?: string;
+  editorialLastSyncTxHash?: string;
   createdAt: string;
   updatedAt: string;
+}
+
+/**
+ * Returns the normalized ordered gallery for a news item, falling back to `imageUrl`.
+ */
+export function getNewsGallery(item: {
+  images?: NewsImageItem[];
+  imageUrl?: string;
+  title?: string;
+}): NewsImageItem[] {
+  if (Array.isArray(item.images) && item.images.length > 0) {
+    const valid = item.images.filter((img) => Boolean(img?.url?.trim()));
+    if (valid.length > 0) return valid;
+  }
+  if (item.imageUrl?.trim()) {
+    return [{ url: item.imageUrl.trim(), alt: item.title }];
+  }
+  return [];
+}
+
+export function isValidNewsSortMode(value: unknown): value is NewsSortMode {
+  return (
+    value === "relevance" ||
+    value === "news_irc" ||
+    value === "author_irc" ||
+    value === "recent" ||
+    value === "upcoming"
+  );
 }
 
 export const RECENT_UNVALIDATED_DAYS = 7;
@@ -205,4 +303,76 @@ export function formatNewsDateRange(
     return `${fmt.format(start)} — ${fmt.format(end)}`;
   }
   return fmt.format(start);
+}
+
+export type NewsGeoScope = "dept" | "region" | "country";
+
+export interface NewsGeoContext {
+  countryCode: string;
+  regionCode: string;
+  departmentCode: string;
+}
+
+function normalizeGeo(value: string | undefined): string {
+  return (value || "").trim().toUpperCase();
+}
+
+export function matchesNewsGeoScope(
+  item: NewsItem,
+  scope: NewsGeoScope,
+  geo: NewsGeoContext,
+): boolean {
+  const targetCountry = normalizeGeo(geo.countryCode) || "FR";
+  const itemCountry = normalizeGeo(item.countryCode) || "FR";
+  if (itemCountry !== targetCountry) return false;
+
+  if (scope === "country") {
+    return true;
+  }
+  if (scope === "region") {
+    const targetRegion = normalizeGeo(geo.regionCode);
+    return (
+      Boolean(targetRegion) && normalizeGeo(item.regionCode) === targetRegion
+    );
+  }
+  const targetDept = normalizeGeo(geo.departmentCode);
+  return (
+    Boolean(targetDept) && normalizeGeo(item.departmentCode) === targetDept
+  );
+}
+
+export function computeNewsGeoScopeCounts(
+  items: NewsItem[],
+  typeFilter: "all" | NewsType,
+  geo: NewsGeoContext,
+): Record<NewsGeoScope, number> {
+  const byType =
+    typeFilter === "all"
+      ? items
+      : items.filter((item) => item.newsType === typeFilter);
+
+  return {
+    dept: byType.filter((item) => matchesNewsGeoScope(item, "dept", geo)).length,
+    region: byType.filter((item) => matchesNewsGeoScope(item, "region", geo))
+      .length,
+    country: byType.filter((item) => matchesNewsGeoScope(item, "country", geo))
+      .length,
+  };
+}
+
+export function filterAndSortNews(
+  items: NewsItem[],
+  typeFilter: "all" | NewsType,
+  geoScope: NewsGeoScope,
+  geo: NewsGeoContext,
+  sortMode: NewsSortMode = "relevance",
+): NewsItem[] {
+  const byType =
+    typeFilter === "all"
+      ? items
+      : items.filter((item) => item.newsType === typeFilter);
+  const scoped = byType.filter((item) =>
+    matchesNewsGeoScope(item, geoScope, geo),
+  );
+  return sortNewsByMode(scoped, sortMode);
 }

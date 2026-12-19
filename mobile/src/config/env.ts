@@ -30,38 +30,40 @@ export const alizeChain = defineChain({
 
 export const CONTRACT_ADDRESSES = {
   Alize: (process.env.EXPO_PUBLIC_ALIZE_ADDRESS?.trim() ||
-    "0x4C9B1e8A2bC0A4d0C33a12882E333b7AB3fc4C4a") as Address,
+    "0x84c9Eb483085725d33492Bc56121a5a3F67AD95a") as Address,
   AlizeTreasury: (process.env.EXPO_PUBLIC_ALIZE_TREASURY_ADDRESS?.trim() ||
-    "0x5DfC1C5b422054AaA9CDAA9FAC86e42c4dD41371") as Address,
+    "0x79f3969c19D15f0119dDb58eaF07e1D6eAFeE99a") as Address,
   WalletFactory: (process.env.EXPO_PUBLIC_WALLET_FACTORY_ADDRESS?.trim() ||
-    "0xD1BF1cF6C5174F2466Ea9C2A09C7A7B95dDa1BbD") as Address,
+    "0xa0A0cc29DBbb06E6B29BdfB2b793c9277a8587a3") as Address,
   ResilienceIndex: (process.env.EXPO_PUBLIC_RESILIENCE_INDEX_ADDRESS?.trim() ||
-    "0x4cD9733cf5E6cc91cCC3062790Fdd69D2e666045") as Address,
+    "0x604A1045b45f2283AbDC1E6a4dF44e01F53aDee3") as Address,
   MembershipCard: (process.env.EXPO_PUBLIC_MEMBERSHIP_CARD_ADDRESS?.trim() ||
-    "0xa31c8A985c08790099943A9B26c258BC8489AD48") as Address,
+    "0xb61285789F19d6fe0B6ad2EC96547251EAA40165") as Address,
   MembershipRegistry: (process.env.EXPO_PUBLIC_MEMBERSHIP_REGISTRY_ADDRESS?.trim() ||
-    "0x5C36855e89adAe6D582865a028bce7B67FE2BDF0") as Address,
+    "0xA8CEE75f7CF4C04291cFeD906BDC7c39041ee937") as Address,
   AlizeStaking: (process.env.EXPO_PUBLIC_ALIZE_STAKING_ADDRESS?.trim() ||
-    "0xAf7bd07B97acA714315D4F7a37700709CA98728d") as Address,
+    "0x275becC3773AC5401d75B34deB23fc0639455691") as Address,
   ImpactCertificate: (process.env.EXPO_PUBLIC_IMPACT_CERTIFICATE_ADDRESS?.trim() ||
-    "0x2B0914f791670a86743FBeE671B029838Eb6013a") as Address,
+    "0x534644De1029380735370B7Fe5C627BEE265e1dd") as Address,
   ActionValidator: (process.env.EXPO_PUBLIC_ACTION_VALIDATOR_ADDRESS?.trim() ||
-    "0x03cb51F655bF9BBc186dB27343Ee3A22835bf09E") as Address,
+    "0xFabDd3E2bC780BE19a247999b51be66846A89014") as Address,
   CampaignManager: (process.env.EXPO_PUBLIC_CAMPAIGN_MANAGER_ADDRESS?.trim() ||
-    "0x7Ac76E21476406DC5b5d9803cE4E69fa598DD6ec") as Address,
+    "0xFD7a3eb33e3590F10576CFA2dec879EBA7b8F1A7") as Address,
   SupportCoupon: (process.env.EXPO_PUBLIC_SUPPORT_COUPON_ADDRESS?.trim() ||
-    "0xD4E326E9799CDbFc0E319168ec88f33F86008c25") as Address,
+    "0xf8eDF3d0f440D99920eA363141B335F96b8eD11e") as Address,
   PriceOracle: (process.env.EXPO_PUBLIC_PRICE_ORACLE_ADDRESS?.trim() ||
-    "0xfE3bD928c4a787EF3EF36728F939881a873fBF98") as Address,
+    "0xddefffcbDBd281f5e591738546F693703690e437") as Address,
+  EditorialImpactIndex: (process.env.EXPO_PUBLIC_EDITORIAL_IMPACT_INDEX_ADDRESS?.trim() ||
+    "0xDc8014386BadCe50aC016D2cCCa2CC11E0034644") as Address,
 } as const;
 
 export const AA_CONFIG = {
   entryPointAddress: (process.env.EXPO_PUBLIC_ENTRYPOINT_ADDRESS?.trim() ||
     "0xe2D96837cf02A538296406Fe18b8c15119C4Ae27") as Address,
   factoryAddress: (process.env.EXPO_PUBLIC_AA_FACTORY_ADDRESS?.trim() ||
-    "0x6651fFbC1893D70B33a0125e4ECf6AFa3318D555") as Address,
+    "0x1552581D82aa166f31b8Ee67e5f0683871Cc1aed") as Address,
   paymasterAddress: (process.env.EXPO_PUBLIC_PAYMASTER_ADDRESS?.trim() ||
-    "0xb06B77222Ca5ae0D0806416E6BdEcB6013551D11") as Address,
+    "0x194799C5e88E3B653634b1bd0A2a1E0868c2F806") as Address,
   paymasterUrl: `${API_BASE_URL}/api/aa/paymaster`,
   bundlerUrl: `${API_BASE_URL}/api/aa/bundler`,
   isConfigured: true,

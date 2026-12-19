@@ -1,6 +1,6 @@
 {
-  "id": "member-2a79a3e509d0",
-  "address": "0x2A79a3e509D038E10F236F19DDe1357Dc079FF75",
+  "id": "member-de846b605c3c",
+  "address": "0xde846B605c3ceB9477bf8A3121e3d8A4f1b4bE20",
   "cardId": "5",
   "memberType": 1,
   "name": "Atelier Lumière Montmartre",
@@ -21,5 +21,5 @@
   "description": "Atelier de création plastique et gravure contemporaine à Montmartre.",
   "isBoostable": false,
   "isActive": true,
-  "createdAt": "2026-12-14T16:30:55.548Z"
+  "createdAt": "2026-12-19T00:16:56.385Z"
 }

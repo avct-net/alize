@@ -165,6 +165,27 @@ export function makeDeployFixture(ethers: HardhatEthers) {
       deployer,
     );
 
+    const editorialImpact = await ethers.deployContract(
+      "EditorialImpactIndex",
+      [adminMultisig.address, adminMultisig.address, foundationSigner.address],
+      deployer,
+    );
+    const generosityIndex = await ethers.deployContract(
+      "GenerosityIndex",
+      [adminMultisig.address, adminMultisig.address],
+      deployer,
+    );
+    const campaignImpactModule = await ethers.deployContract(
+      "CampaignImpactModule",
+      [await resilienceIndex.getAddress(), adminMultisig.address],
+      deployer,
+    );
+    const geographyRegistry = await ethers.deployContract(
+      "GeographyRegistry",
+      [adminMultisig.address, adminMultisig.address],
+      deployer,
+    );
+
     const regAddr = await membershipRegistry.getAddress();
     const stkAddr = await alizeStaking.getAddress();
     const avAddr = await actionValidator.getAddress();
@@ -172,8 +193,16 @@ export function makeDeployFixture(ethers: HardhatEthers) {
     const cpnAddr = await supportCoupon.getAddress();
     const treAddr = await treasury.getAddress();
     const riAddr = await resilienceIndex.getAddress();
+    const eiAddr = await editorialImpact.getAddress();
+    const giAddr = await generosityIndex.getAddress();
+    const cimAddr = await campaignImpactModule.getAddress();
+    const geoAddr = await geographyRegistry.getAddress();
 
     // Wire roles
+    await membershipRegistry.connect(adminMultisig).setGeographyRegistry(geoAddr);
+    await geographyRegistry.connect(adminMultisig).grantRole(roles.REGISTRY_ROLE, regAddr);
+    await actionValidator.connect(adminMultisig).setEditorialImpactIndex(eiAddr);
+    await editorialImpact.connect(adminMultisig).grantRole(roles.RECORDER_ROLE, avAddr);
     await membershipCard.connect(adminMultisig).setRegistry(regAddr);
     await membershipCard.connect(adminMultisig).grantRole(roles.ISSUER_ROLE, regAddr);
 
@@ -181,6 +210,10 @@ export function makeDeployFixture(ethers: HardhatEthers) {
     await walletFactory.connect(adminMultisig).setSpenderWhitelisted(stkAddr, true);
 
     await resilienceIndex.connect(adminMultisig).setCampaignManager(cmAddr);
+    await resilienceIndex.connect(adminMultisig).setGenerosityIndex(giAddr);
+    await resilienceIndex.connect(adminMultisig).setCampaignImpactModule(cimAddr);
+    await generosityIndex.connect(adminMultisig).grantRole(roles.RECORDER_ROLE, riAddr);
+    await resilienceIndex.connect(adminMultisig).grantRole(roles.RECORDER_ROLE, cimAddr);
     await resilienceIndex.connect(adminMultisig).grantRole(roles.RECORDER_ROLE, regAddr);
     await resilienceIndex.connect(adminMultisig).grantRole(roles.RECORDER_ROLE, stkAddr);
     await resilienceIndex.connect(adminMultisig).grantRole(roles.RECORDER_ROLE, avAddr);
@@ -188,6 +221,7 @@ export function makeDeployFixture(ethers: HardhatEthers) {
     await resilienceIndex.connect(adminMultisig).grantRole(roles.CAMPAIGN_ROLE, cmAddr);
 
     await campaignManager.connect(adminMultisig).grantRole(roles.RECORDER_ROLE, riAddr);
+    await campaignManager.connect(adminMultisig).grantRole(roles.RECORDER_ROLE, cimAddr);
     await campaignManager.connect(adminMultisig).grantRole(roles.COUPON_ROLE, cpnAddr);
 
     await treasury.connect(adminMultisig).grantRole(roles.REGISTRY_ROLE, regAddr);
@@ -288,6 +322,10 @@ export function makeDeployFixture(ethers: HardhatEthers) {
       actionValidator,
       campaignManager,
       supportCoupon,
+      editorialImpact,
+      generosityIndex,
+      campaignImpactModule,
+      geographyRegistry,
     };
   };
 }

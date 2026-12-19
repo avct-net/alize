@@ -1,6 +1,6 @@
 {
-  "id": "member-798fb72fe05e",
-  "address": "0x798Fb72Fe05EC2174ee5e961Ed99BBcaA3d4CB03",
+  "id": "member-6f51feefeea2",
+  "address": "0x6f51FEEfeea2b5B418941aD00C997200e7d70264",
   "cardId": "7",
   "memberType": 3,
   "name": "Collectif Garonne Curatorial",
@@ -21,5 +21,5 @@
   "description": "Plateforme de commissariat d'exposition et de recherche territoriale en Nouvelle-Aquitaine.",
   "isBoostable": false,
   "isActive": true,
-  "createdAt": "2026-12-14T16:31:03.471Z"
+  "createdAt": "2026-12-19T00:17:04.351Z"
 }
