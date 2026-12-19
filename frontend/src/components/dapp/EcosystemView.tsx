@@ -43,6 +43,10 @@ import {
   sendSponsoredAlizeUserOp,
 } from "@/lib/aaClient";
 import type { PublicActorRecord } from "@/lib/actors";
+import {
+  SocialShareModal,
+  shouldUseNativeShare,
+} from "@/components/news/SocialShareModal";
 import type { AuthSession, StoredMembership } from "@/lib/authAccount";
 import {
   AA_CONFIG,
@@ -179,6 +183,7 @@ export function EcosystemView({
   const [newsFilter, setNewsFilter] = useState<NewsFilter>("all");
   const [newsGeoScope, setNewsGeoScope] = useState<NewsGeoScope>("country");
   const [qrModalNews, setQrModalNews] = useState<NewsItem | null>(null);
+  const [shareModalNews, setShareModalNews] = useState<NewsItem | null>(null);
 
   // Local PoC persistence for extra supports
   const memberKey = membership.memberAddress.toLowerCase();
@@ -314,44 +319,10 @@ export function EcosystemView({
     };
   }, [section]);
 
-  const handleShareNews = async (item: NewsItem) => {
+  const recordEcosystemNewsShare = async (item: NewsItem) => {
     setSharingNewsId(item.id);
     setShareToast(null);
-
-    const shareUrl =
-      typeof window !== "undefined"
-        ? `${window.location.origin}/news/${encodeURIComponent(item.id)}`
-        : "";
-    const shareText = `${item.title} — ${item.authorName} (${item.locationLabel})\n${item.summary}`;
-
-    let shareAborted = false;
     try {
-      if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
-        try {
-          await navigator.share({
-            title: item.title,
-            text: shareText,
-            url: shareUrl,
-          });
-        } catch (err) {
-          if (err instanceof Error && err.name === "AbortError") {
-            shareAborted = true;
-          }
-        }
-      } else if (
-        typeof navigator !== "undefined" &&
-        navigator.clipboard &&
-        typeof navigator.clipboard.writeText === "function"
-      ) {
-        await navigator.clipboard
-          .writeText(`${shareText}\n${shareUrl}`)
-          .catch(() => {
-            // Ignore clipboard errors in restricted contexts
-          });
-      }
-
-      if (shareAborted) return;
-
       const res = await fetch("/api/news/share", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -491,6 +462,30 @@ export function EcosystemView({
     } finally {
       setSharingNewsId(null);
     }
+  };
+
+  const handleShareNews = async (item: NewsItem) => {
+    if (!shouldUseNativeShare()) {
+      setShareModalNews(item);
+      return;
+    }
+
+    const shareUrl = `${window.location.origin}/news/${encodeURIComponent(item.id)}`;
+    const shareText = `${item.title} — ${item.authorName} (${item.locationLabel})\n${item.summary}`;
+
+    try {
+      await navigator.share({
+        title: item.title,
+        text: shareText,
+        url: shareUrl,
+      });
+    } catch (err) {
+      if (err instanceof Error && err.name === "AbortError") {
+        return;
+      }
+    }
+
+    await recordEcosystemNewsShare(item);
   };
 
   const allActors = useMemo(
@@ -1097,6 +1092,12 @@ export function EcosystemView({
         </div>
 
         {/* Enlarged QR Modal */}
+        <SocialShareModal
+          item={shareModalNews}
+          onClose={() => setShareModalNews(null)}
+          onShareTriggered={recordEcosystemNewsShare}
+        />
+
         {qrModalNews && (
           <div
             className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs"

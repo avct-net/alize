@@ -18,6 +18,10 @@ import {
   sortNewsByMode,
   type NewsItem,
 } from "@/lib/newsTypes";
+import {
+  SocialShareModal,
+  shouldUseNativeShare,
+} from "@/components/news/SocialShareModal";
 
 const MAX_HOME_NEWS = 6;
 
@@ -38,6 +42,7 @@ export function RegionalNewsSection({
   const [loading, setLoading] = useState(true);
   const [sharingId, setSharingId] = useState<string | null>(null);
   const [justSharedId, setJustSharedId] = useState<string | null>(null);
+  const [shareModalItem, setShareModalItem] = useState<NewsItem | null>(null);
 
   const userRegionCode = useMemo(
     () =>
@@ -102,43 +107,9 @@ export function RegionalNewsSection({
     return sortNewsByMode(pool, "relevance").slice(0, MAX_HOME_NEWS);
   }, [items, userRegionCode, membership.location.countryCode]);
 
-  const handleQuickShare = async (item: NewsItem) => {
+  const recordQuickShare = async (item: NewsItem) => {
     setSharingId(item.id);
-    const shareUrl =
-      typeof window !== "undefined"
-        ? `${window.location.origin}/news/${encodeURIComponent(item.id)}`
-        : "";
-    const shareText = `${item.title} — ${item.authorName} (${item.locationLabel})\n${item.summary}`;
-
-    let shareAborted = false;
     try {
-      if (
-        typeof navigator !== "undefined" &&
-        typeof navigator.share === "function"
-      ) {
-        try {
-          await navigator.share({
-            title: item.title,
-            text: shareText,
-            url: shareUrl,
-          });
-        } catch (err) {
-          if (err instanceof Error && err.name === "AbortError") {
-            shareAborted = true;
-          }
-        }
-      } else if (
-        typeof navigator !== "undefined" &&
-        navigator.clipboard &&
-        typeof navigator.clipboard.writeText === "function"
-      ) {
-        await navigator.clipboard
-          .writeText(`${shareText}\n${shareUrl}`)
-          .catch(() => {});
-      }
-
-      if (shareAborted) return;
-
       const res = await fetch("/api/news/share", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -163,6 +134,37 @@ export function RegionalNewsSection({
     } finally {
       setSharingId(null);
     }
+  };
+
+  const handleQuickShare = async (item: NewsItem) => {
+    if (!shouldUseNativeShare()) {
+      setShareModalItem(item);
+      return;
+    }
+
+    setSharingId(item.id);
+    const shareUrl = `${window.location.origin}/news/${encodeURIComponent(item.id)}`;
+    const shareText = `${item.title} — ${item.authorName} (${item.locationLabel})\n${item.summary}`;
+
+    let shareAborted = false;
+    try {
+      await navigator.share({
+        title: item.title,
+        text: shareText,
+        url: shareUrl,
+      });
+    } catch (err) {
+      if (err instanceof Error && err.name === "AbortError") {
+        shareAborted = true;
+      }
+    }
+
+    if (shareAborted) {
+      setSharingId(null);
+      return;
+    }
+
+    await recordQuickShare(item);
   };
 
   return (
@@ -293,6 +295,12 @@ export function RegionalNewsSection({
           })}
         </div>
       )}
+
+      <SocialShareModal
+        item={shareModalItem}
+        onClose={() => setShareModalItem(null)}
+        onShareTriggered={recordQuickShare}
+      />
     </section>
   );
 }

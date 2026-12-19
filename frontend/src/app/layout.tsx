@@ -3,10 +3,23 @@ import type { ReactNode } from "react";
 import { Providers } from "@/components/Providers";
 import "./globals.css";
 
+const SITE_ORIGIN = (
+  process.env.NEXT_PUBLIC_SITE_URL?.trim() || "https://alize.network"
+).replace(/\/+$/, "");
+
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_ORIGIN),
   title: "Alize Chain — DApp & Adhésion",
   description:
     "Application Alize Chain (ALZE) : compte abstrait, adhésion territoriale, parrainage et carte membre IRC/ICE.",
+  openGraph: {
+    siteName: "Alize Chain",
+    locale: "fr_FR",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+  },
 };
 
 export const viewport: Viewport = {

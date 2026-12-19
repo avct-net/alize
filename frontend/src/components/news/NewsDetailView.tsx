@@ -64,6 +64,10 @@ import {
   type NewsItem,
 } from "@/lib/newsTypes";
 import { activeChainId } from "@/lib/wagmi";
+import {
+  SocialShareModal,
+  shouldUseNativeShare,
+} from "@/components/news/SocialShareModal";
 
 interface AuthorActorSummary {
   id: string;
@@ -103,6 +107,7 @@ export function NewsDetailView({ newsId }: NewsDetailViewProps) {
   const carouselRef = useRef<HTMLDivElement | null>(null);
 
   const [item, setItem] = useState<NewsItem | null>(null);
+  const [shareModalOpen, setShareModalOpen] = useState(false);
   const [authorActor, setAuthorActor] = useState<AuthorActorSummary | null>(
     null,
   );
@@ -231,46 +236,11 @@ export function NewsDetailView({ newsId }: NewsDetailViewProps) {
       ),
   );
 
-  const handleShare = async () => {
+  const recordVerifiedShare = async () => {
     if (!item) return;
     setSharing(true);
     setShareFeedback(null);
-
-    const shareUrl =
-      typeof window !== "undefined"
-        ? `${window.location.origin}/news/${encodeURIComponent(item.id)}`
-        : "";
-    const shareText = `${item.title} — ${item.authorName} (${item.locationLabel})\n${item.summary}`;
-
-    let shareAborted = false;
     try {
-      if (
-        typeof navigator !== "undefined" &&
-        typeof navigator.share === "function"
-      ) {
-        try {
-          await navigator.share({
-            title: item.title,
-            text: shareText,
-            url: shareUrl,
-          });
-        } catch (err) {
-          if (err instanceof Error && err.name === "AbortError") {
-            shareAborted = true;
-          }
-        }
-      } else if (
-        typeof navigator !== "undefined" &&
-        navigator.clipboard &&
-        typeof navigator.clipboard.writeText === "function"
-      ) {
-        await navigator.clipboard
-          .writeText(`${shareText}\n${shareUrl}`)
-          .catch(() => {});
-      }
-
-      if (shareAborted) return;
-
       if (!membership) {
         setShareFeedback(t("dapp.newsDetail.linkCopiedGuest"));
         return;
@@ -402,6 +372,31 @@ export function NewsDetailView({ newsId }: NewsDetailViewProps) {
     } finally {
       setSharing(false);
     }
+  };
+
+  const handleShare = async () => {
+    if (!item) return;
+    if (!shouldUseNativeShare()) {
+      setShareModalOpen(true);
+      return;
+    }
+
+    const shareUrl = `${window.location.origin}/news/${encodeURIComponent(item.id)}`;
+    const shareText = `${item.title} — ${item.authorName} (${item.locationLabel})\n${item.summary}`;
+
+    try {
+      await navigator.share({
+        title: item.title,
+        text: shareText,
+        url: shareUrl,
+      });
+    } catch (err) {
+      if (err instanceof Error && err.name === "AbortError") {
+        return;
+      }
+    }
+
+    await recordVerifiedShare();
   };
 
   if (loading) {
@@ -880,6 +875,12 @@ export function NewsDetailView({ newsId }: NewsDetailViewProps) {
           </Link>
         </div>
       </nav>
+
+      <SocialShareModal
+        item={shareModalOpen ? item : null}
+        onClose={() => setShareModalOpen(false)}
+        onShareTriggered={() => void recordVerifiedShare()}
+      />
     </div>
   );
 }
