@@ -1,0 +1,42 @@
+flowchart TD
+        subgraph SOURCES_IRC["Sources vérifiées on-chain"]
+            A1["Scan QR / Partage vérifié (ActionValidator)"]
+            A2["Publication actu + Usage vérifié (EditorialImpactIndex)"]
+            A3["Futurs modules anti-farming (IDeferredImpactModule)"]
+            A4["Réalisation & Hébergement éducatif (MODERATOR_ROLE)"]
+            A5["Soutien, Boost & Coupon Modèle B (AlizeStaking / SupportCoupon)"]
+            A6["Franchissement seuil DAO (AlizeStaking -> CampaignImpactModule)"]
+        end
+
+        subgraph DIFFERE["Couche anti-farming différée (0 pt à la création)"]
+            M1["Multiplicateur latent éditorial (1.00x à 1.25x, DAO_ROLE)"]
+            M2["Sous-IRC Actualité (0 à 100, révocable ON_HOLD / DISABLED)"]
+        end
+    
+        A2 -->|"0 IRC à la publication"| M1
+        A1 -->|"Preuve d'usage unique"| M1
+        M1 --> M2
+        M1 -->|"recordDeferredImpact (base x mult)"| P3
+        M1 -->|"33.34 pct vitalité"| P1
+        A3 -->|"recordDeferredImpact (IRC)"| P3
+    
+        A1 -->|"P0 +250, P1 +100, P5 +50"| P0
+        A4 -->|"Réalisation / Hosting"| P3
+        A4 -->|"Hosting P2 +150"| P2
+        A5 -->|"Donations & Coupons (cappés 400)"| P4
+        A5 -->|"Réseau P2 +100"| P2
+        A5 -->|"Staking P1 +50"| P1
+        A6 -->|"Objectif 2.2 (1 fois)"| P5
+    
+        subgraph PILIERS_IRC["ResilienceIndex — 6 Piliers IRC (init 5000, cap 10000 BPS)"]
+            P0["P0 Activité / Fréquentation (25 pct)"]
+            P1["P1 Vitalité & Engagement (15 pct)"]
+            P2["P2 Réseau & Coopération (15 pct)"]
+            P3["P3 Production & Éditorial (15 pct)"]
+            P4["P4 Soutien communautaire (20 pct)"]
+            P5["P5 Continuité & Gouvernance (10 pct)"]
+        end
+    
+        P0 & P1 & P2 & P3 & P4 & P5 --> IRC["Score IRC membre & territorial (0 à 10000 BPS)"]
+        GEN["GenerosityIndex (Bonus convexe anti-boucle, cap +5000 BPS)"] --> MULT
+        IRC -->|"Base 0.80x à 1.20x"| MULT["Multiplicateur Staking ALZE (0.80x à 1.70x)"]

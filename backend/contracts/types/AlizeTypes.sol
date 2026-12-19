@@ -127,7 +127,8 @@ enum VerificationLevel {
 enum CampaignCadence {
     GENESIS,
     SEMI_ANNUAL,
-    ANNUAL
+    ANNUAL,
+    PERMANENT_FUND
 }
 
 /**

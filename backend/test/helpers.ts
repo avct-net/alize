@@ -40,6 +40,7 @@ export const CampaignCadence = {
   GENESIS: 0,
   SEMI_ANNUAL: 1,
   ANNUAL: 2,
+  PERMANENT_FUND: 3,
 } as const;
 
 export const CampaignStatus = {

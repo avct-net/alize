@@ -1,0 +1,39 @@
+flowchart TD
+        subgraph SOURCES_ICE["Contributions à l'écosystème"]
+            B1["Coupon Campagne #1 / Annuelle (SupportCoupon Modèle B)"]
+            B2["Coupon Fonds permanent ex. Aide juridique (PERMANENT_FUND)"]
+            B3["Hébergement atelier / conférence / jeu Web3 (ActionValidator)"]
+            B4["Parrainage & 1ère activité filleul (MembershipRegistry / ActionValidator)"]
+            B5["Scans QR, Partages, Staking & Soutiens orientés"]
+            B6["Futurs modules différés ICE (IDeferredImpactModule)"]
+        end
+
+        subgraph CAPS["Garde-fous anti-ploutocratie & isolation"]
+            C1["Plafond financier ICE (max 500 / évènement, 2000 / période)"]
+            C2["Bonus orientation (+100 E2) : Campagnes avec seuil DAO uniquement"]
+            C3["Isolation stricte Fonds permanent (tracksCommunity=false, tracksDao=false)"]
+        end
+
+        B1 --> C1
+        B1 --> C2
+        B2 --> C3
+        C3 --> C1
+        C1 --> E0
+        B1 & B2 -->|"+75 fiabilité"| E3
+
+        B3 -->|"Hosting E1 +250, E3 +75"| E1
+        B4 -->|"Inscription E2 +150, E3 +50"| E2
+        B4 -->|"Conversion Objectif 2.1 (E1 +150, E2 +100)"| E1
+        B5 -->|"Participation active"| E2
+        C2 -->|"Orientation vers 7 / 10 / 11 avant seuil DAO"| E2
+        B6 -->|"recordDeferredImpact (ICE)"| E1
+
+        subgraph PILIERS_ICE["ResilienceIndex — 4 Piliers ICE (init 5000, cap 10000 BPS)"]
+            E0["E0 Financier cappé (25 pct)"]
+            E1["E1 Non-financier / Éducation (25 pct)"]
+            E2["E2 Participation & Orientation (30 pct)"]
+            E3["E3 Fiabilité & Régularité (20 pct)"]
+        end
+
+        E0 & E1 & E2 & E3 --> ICE["Score ICE membre, territorial & rapports d'audit (0 à 10000
+        BPS)"]

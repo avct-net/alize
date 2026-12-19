@@ -175,6 +175,27 @@ interface ICampaign {
     function createCampaign(CreateCampaignParams calldata params) external returns (uint256 campaignId);
 
     /**
+     * @notice Creates a parallel, open-ended permanent fund (`PERMANENT_FUND`, e.g. legal aid) for standalone
+     *         coupon series without altering `activeCampaignId` or primary campaign community/DAO metrics.
+     * @dev Option A governance: callable by `DEFAULT_ADMIN_ROLE` only while `daoTimelock == address(0)` (Phase 1),
+     *      then strictly restricted to `DAO_ROLE` once Phase 2 DAO Timelock is configured.
+     * @param disbursementAuthority Address authorized to manage coupon series and EUR/ALZE disbursements (defaults to caller).
+     * @param eurTarget Optional indicative EUR target (0 for open-ended).
+     * @param metadataURI Off-chain JSON/IPFS URI describing the permanent fund.
+     * @return fundId Newly created permanent fund identifier.
+     */
+    function createPermanentFund(
+        address disbursementAuthority,
+        uint256 eurTarget,
+        string calldata metadataURI
+    ) external returns (uint256 fundId);
+
+    /**
+     * @notice Returns the total number of campaigns and permanent funds created (IDs 1..totalCampaigns()).
+     */
+    function totalCampaigns() external view returns (uint256);
+
+    /**
      * @notice Transitions a FUNDING campaign to ACTIVE once `startAt` is reached and no other campaign is active.
      * @param campaignId Campaign identifier.
      */

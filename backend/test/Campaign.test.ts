@@ -457,4 +457,137 @@ describe("CampaignManager & Campaign IRC/ICE Integration", function () {
     expect(await campaignManager.activeCampaignId()).to.equal(3n);
   });
   });
+
+  describe("Permanent Funds (Option A: standalone coupon series outside primary campaigns)", function () {
+  it("allows Phase 1 Admin Multisig then exclusively Phase 2 DAO to create/manage permanent funds with strict isolation", async function () {
+    const { ethers, ctx } = await loadCtx();
+    const {
+      adminMultisig,
+      foundationSigner,
+      alice,
+      bob,
+      other: daoTimelock,
+      campaignManager,
+      supportCoupon,
+      membershipRegistry,
+    } = ctx;
+
+    await registerTestMember(ethers, ctx, alice, { memberType: MemberType.MEMBER });
+    await registerTestMember(ethers, ctx, bob, { memberType: MemberType.EXHIBITION_VENUE });
+    await membershipRegistry.connect(adminMultisig).setMemberActiveState(bob.address, true);
+
+    // Unauthorized caller cannot create a permanent fund
+    await expect(
+      campaignManager.connect(alice).createPermanentFund(adminMultisig.address, 0n, "ipfs://unauth"),
+    ).to.be.revertedWithCustomError(campaignManager, "UnauthorizedCaller");
+
+    // Phase 1 (daoTimelock == address(0)): Admin Multisig creates Permanent Fund #2 ("Aide juridique")
+    await expect(
+      campaignManager
+        .connect(adminMultisig)
+        .createPermanentFund(adminMultisig.address, 10_000n * 10n ** 18n, "ipfs://aide-juridique.json"),
+    )
+      .to.emit(campaignManager, "CampaignCreated")
+      .and.to.emit(campaignManager, "CampaignActivated");
+
+    // Primary activeCampaignId MUST remain untouched on Genesis Campaign #1
+    expect(await campaignManager.activeCampaignId()).to.equal(1n);
+    expect(await campaignManager.totalCampaigns()).to.equal(2n);
+
+    const fund2 = await campaignManager.getCampaign(2n);
+    expect(fund2.cadence).to.equal(BigInt(CampaignCadence.PERMANENT_FUND));
+    expect(fund2.status).to.equal(BigInt(CampaignStatus.ACTIVE));
+    expect(fund2.endAt).to.equal(0n);
+    expect(fund2.couponsAllowedWhileActive).to.equal(true);
+    expect(fund2.tracksCommunityGoal).to.equal(false);
+    expect(fund2.tracksDaoThresholdGoal).to.equal(false);
+    expect(await campaignManager.isOpenForCoupons(2n)).to.equal(true);
+
+    // Admin Multisig creates a standalone fixed-price 20 EUR coupon series (#2) on Fund #2
+    const twentyEur = 20n * 10n ** 18n;
+    await expect(
+      supportCoupon
+        .connect(adminMultisig)
+        .createCouponSeries(2n, twentyEur, twentyEur, 50, "ipfs://coupon-aide-juridique.json"),
+    ).to.emit(supportCoupon, "CouponSeriesCreated");
+
+    // Member Alice buys standalone coupon on Fund #2
+    const latest = await ethers.provider.getBlock("latest");
+    const deadline = BigInt(latest!.timestamp) + 3600n;
+    const { attestation, signature } = await signCouponPaymentAttestation(
+      ethers,
+      await supportCoupon.getAddress(),
+      foundationSigner,
+      {
+        buyer: alice.address,
+        seriesId: 2n,
+        optionalBoostTarget: bob.address,
+        fiatAmountEur: twentyEur,
+        paymentRef: ethers.keccak256(ethers.toUtf8Bytes("aide-juridique-buy-1")),
+        deadline,
+        nonce: nextNonce(),
+      },
+    );
+    await expect(
+      supportCoupon.connect(alice).buyCampaignCoupon(2n, bob.address, attestation, signature),
+    ).to.emit(supportCoupon, "CampaignCouponPurchased");
+
+    // Strict budget & metric isolation: Fund #2 credited, Campaign #1 completely untouched
+    const c1After = await campaignManager.getCampaign(1n);
+    const f2After = await campaignManager.getCampaign(2n);
+    expect(c1After.eurRaised).to.equal(0n);
+    expect((await campaignManager.getCampaignMetrics(1n)).couponsSold).to.equal(0n);
+    expect(f2After.eurRaised).to.equal(twentyEur);
+    expect(f2After.eurCampaignBudget).to.equal(16n * 10n ** 18n);
+    expect((await campaignManager.getCampaignMetrics(2n)).couponsSold).to.equal(1n);
+
+    // Phase 2 handover: grantDaoTimelock automatically revokes Admin Multisig's ability to create/close permanent funds
+    await campaignManager.connect(adminMultisig).grantDaoTimelock(daoTimelock.address);
+
+    await expect(
+      campaignManager.connect(adminMultisig).createPermanentFund(adminMultisig.address, 0n, "ipfs://blocked"),
+    ).to.be.revertedWithCustomError(campaignManager, "UnauthorizedCaller");
+
+    await expect(campaignManager.connect(adminMultisig).closeCampaign(2n)).to.be.revertedWithCustomError(
+      campaignManager,
+      "UnauthorizedCaller",
+    );
+
+    // createCampaign rejects PERMANENT_FUND cadence (must go through createPermanentFund)
+    const now = BigInt((await ethers.provider.getBlock("latest"))!.timestamp);
+    await expect(
+      campaignManager.connect(daoTimelock).createCampaign({
+        cadence: CampaignCadence.PERMANENT_FUND,
+        fundingStartAt: now,
+        startAt: now + 60n,
+        endAt: now + 600n,
+        disbursementAuthority: daoTimelock.address,
+        couponsAllowedWhileActive: true,
+        tracksCommunityGoal: false,
+        tracksDaoThresholdGoal: false,
+        eurTarget: 0n,
+        metadataURI: "ipfs://bad-cadence",
+      }),
+    ).to.be.revertedWithCustomError(campaignManager, "InvalidCampaignSchedule");
+
+    // DAO_ROLE can create Permanent Fund #3, create standalone series on it, and close Fund #2 with sealed audit report
+    await expect(
+      campaignManager.connect(daoTimelock).createPermanentFund(daoTimelock.address, 0n, "ipfs://fonds-urgence.json"),
+    ).to.emit(campaignManager, "CampaignCreated");
+    expect(await campaignManager.totalCampaigns()).to.equal(3n);
+    expect(await campaignManager.activeCampaignId()).to.equal(1n);
+
+    await expect(
+      supportCoupon.connect(daoTimelock).createCouponSeries(3n, twentyEur, 100n * 10n ** 18n, 0, "ipfs://urgence-series.json"),
+    ).to.emit(supportCoupon, "CouponSeriesCreated");
+
+    // Closing Permanent Fund #2 seals its dedicated audit report without altering activeCampaignId (#1)
+    await expect(campaignManager.connect(daoTimelock).closeCampaign(2n))
+      .to.emit(campaignManager, "CampaignReportSealed")
+      .and.to.emit(campaignManager, "CampaignClosed");
+    expect(await campaignManager.activeCampaignId()).to.equal(1n);
+    expect((await campaignManager.getCampaignReport(2n)).exists).to.equal(true);
+    expect(await campaignManager.isOpenForCoupons(2n)).to.equal(false);
+  });
+  });
 });

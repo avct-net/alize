@@ -1,0 +1,36 @@
+flowchart TD
+        subgraph E1["1. Sources vérifiées et Anti-farming (On-chain v1)"]
+            S1["Scans QR, Partages et Services (ActionValidator)"]
+            S2["Contenus ancrés + Usages vérifiés (EditorialImpactIndex / IDeferredImpactModule)"]
+            S3["Réalisations, Hébergements et Seuil DAO (MODERATOR / AlizeStaking)"]
+            S4["Soutiens, Boosts et Coupons Modèle B (AlizeStaking / SupportCoupon)"]
+            S1 & S2 & S3 & S4 --> PIL["6 Piliers IRC : P0 Activité 25 pct, P1 Vitalité 15 pct, P2 Réseau 15 pct, P3 Prod-Édito
+            15 pct, P4 Soutien 20 pct, P5 Gouvernance 10 pct"]
+        end
+
+        subgraph E2["2. Dynamique temporelle et Cycle de vie (Module DAO v2)"]
+            PIL --> LIFE{"État de cycle de vie"}
+            LIFE -->|"ACTIVE"| EMA["Formule 70/30 : 70 pct IRC(t-1) + 30 pct Activité(t)"]
+            LIFE -->|"TEMPORARY_PAUSE"| PAUSE["Gel temporaire borné (travaux, saisonnalité, résidence)"]
+            LIFE -->|"ARCHIVED_MEMORY"| MEM["IRC figé au dernier snapshot actif : Statut Mémoire culturelle du territoire"]
+            LIFE -->|"SUSPENDED_ABUSE"| PEN["Seule baisse punitive réelle : Malus fraude/abus motivé (reasonHash)"]
+        end
+
+        subgraph E3["3. Paliers qualitatifs et Équité territoriale (Gouvernance DAO)"]
+            EMA --> GATES{"Plafond de palier autorisé (65 à 99 pct)"}
+            G1["65 - 75 - 85 pct : Progression ludique et accès rapide"] --> GATES
+            G2["90 à 99 pct : Critères cumulés ET maintenus dans la durée"] --> GATES
+            G3["Équité territoriale : Adaptation densité locale + Badge Pionnier territorial"] --> GATES
+            GATES --> IRC_FINAL["IRC Consolidé + Indicateur de trajectoire (constante / irrégulière / interrompue)"]
+            PAUSE --> IRC_FINAL
+            PEN --> IRC_FINAL
+        end
+
+        subgraph E4["4. Destinations et Usages de l'IRC"]
+            IRC_FINAL --> D1["Grand Public : Score, palier, bonus pédagogique, Pionnier territorial"]
+            IRC_FINAL --> D2["Institutions : Score + trajectoire + 6 piliers + snapshots d'audit"]
+            IRC_FINAL --> D3["Tri plateforme : IRC + dynamique de progression (valorise les jeunes structures)"]
+            IRC_FINAL --> D4["Staking ALZE : Base 0.80x à 1.20x + GenerosityIndex (jusqu'à 1.70x)"]
+            MEM --> D1
+            MEM --> D2
+        end

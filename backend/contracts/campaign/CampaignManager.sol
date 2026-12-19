@@ -197,7 +197,7 @@ contract CampaignManager is AccessControl, ReentrancyGuard, ICampaign {
     function createCampaign(
         CreateCampaignParams calldata params
     ) external onlyRole(DAO_ROLE) returns (uint256 campaignId) {
-        if (params.cadence == CampaignCadence.GENESIS) {
+        if (params.cadence == CampaignCadence.GENESIS || params.cadence == CampaignCadence.PERMANENT_FUND) {
             revert InvalidCampaignSchedule(params.fundingStartAt, params.startAt, params.endAt);
         }
         if (params.fundingStartAt > params.startAt || params.endAt <= params.startAt) {
@@ -259,6 +259,70 @@ contract CampaignManager is AccessControl, ReentrancyGuard, ICampaign {
     /**
      * @inheritdoc ICampaign
      */
+    function createPermanentFund(
+        address disbursementAuthority,
+        uint256 eurTarget,
+        string calldata metadataURI
+    ) external returns (uint256 fundId) {
+        bool isDao = hasRole(DAO_ROLE, msg.sender);
+        bool isPhase1Admin = daoTimelock == address(0) && hasRole(DEFAULT_ADMIN_ROLE, msg.sender);
+        if (!isDao && !isPhase1Admin) {
+            revert UnauthorizedCaller(msg.sender);
+        }
+
+        fundId = _nextCampaignId++;
+        uint64 nowTs = uint64(block.timestamp);
+        address authority = disbursementAuthority == address(0) ? msg.sender : disbursementAuthority;
+        uint256 startSnap = resilienceIndex.getCurrentPeriodId();
+
+        _campaigns[fundId] = Campaign({
+            id: fundId,
+            cadence: CampaignCadence.PERMANENT_FUND,
+            status: CampaignStatus.ACTIVE,
+            fundingStartAt: nowTs,
+            startAt: nowTs,
+            endAt: 0,
+            disbursementAuthority: authority,
+            couponsAllowedWhileActive: true,
+            tracksCommunityGoal: false,
+            tracksDaoThresholdGoal: false,
+            eurTarget: eurTarget,
+            eurRaised: 0,
+            eurCampaignBudget: 0,
+            eurFoundationShare: 0,
+            eurStabilityReserve: 0,
+            eurDisbursed: 0,
+            alzeStakedTotal: 0,
+            alzeUsageBudget: 0,
+            alzeUsageDisbursed: 0,
+            startSnapshotId: startSnap,
+            endSnapshotId: 0,
+            metadataURI: metadataURI
+        });
+
+        emit CampaignCreated(
+            fundId,
+            CampaignCadence.PERMANENT_FUND,
+            CampaignStatus.ACTIVE,
+            nowTs,
+            nowTs,
+            0,
+            authority,
+            metadataURI
+        );
+        emit CampaignActivated(fundId, startSnap);
+    }
+
+    /**
+     * @inheritdoc ICampaign
+     */
+    function totalCampaigns() external view returns (uint256) {
+        return _nextCampaignId - 1;
+    }
+
+    /**
+     * @inheritdoc ICampaign
+     */
     function activateCampaign(uint256 campaignId) external {
         Campaign storage c = _requireCampaign(campaignId);
         if (c.status != CampaignStatus.FUNDING) {
@@ -291,6 +355,12 @@ contract CampaignManager is AccessControl, ReentrancyGuard, ICampaign {
         if (c.cadence == CampaignCadence.GENESIS) {
             // Genesis Campaign #1 can only be closed by the Phase 2 DAO
             if (!hasRole(DAO_ROLE, msg.sender)) {
+                revert UnauthorizedCaller(msg.sender);
+            }
+        } else if (c.cadence == CampaignCadence.PERMANENT_FUND) {
+            bool isDao = hasRole(DAO_ROLE, msg.sender);
+            bool isPhase1Admin = daoTimelock == address(0) && hasRole(DEFAULT_ADMIN_ROLE, msg.sender);
+            if (!isDao && !isPhase1Admin) {
                 revert UnauthorizedCaller(msg.sender);
             }
         } else {

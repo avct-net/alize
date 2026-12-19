@@ -819,6 +819,24 @@ export const CAMPAIGN_MANAGER_ABI = [
   },
   {
     type: "function",
+    name: "totalCampaigns",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ name: "", type: "uint256" }],
+  },
+  {
+    type: "function",
+    name: "createPermanentFund",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "disbursementAuthority", type: "address" },
+      { name: "eurTarget", type: "uint256" },
+      { name: "metadataURI", type: "string" },
+    ],
+    outputs: [{ name: "fundId", type: "uint256" }],
+  },
+  {
+    type: "function",
     name: "getCampaign",
     stateMutability: "view",
     inputs: [{ name: "campaignId", type: "uint256" }],
