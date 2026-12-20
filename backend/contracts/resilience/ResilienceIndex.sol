@@ -776,6 +776,42 @@ contract ResilienceIndex is AccessControl, IResilience {
     }
 
     /**
+     * @notice Returns member registration timestamp, IRC pillars, and territorial density stocks
+     *         in a single read for isolated lifecycle & tier modules (e.g. ResilienceLifecycleModule).
+     */
+    function getMemberLifecycleInputs(
+        address member
+    )
+        external
+        view
+        returns (
+            bool registered,
+            uint64 registeredAt,
+            bytes32 geoKey,
+            bytes32 regionKey,
+            bytes32 countryKey,
+            uint256[6] memory ircPillars,
+            uint256 deptCounted,
+            uint256 regionCounted
+        )
+    {
+        MemberResilienceState storage st = _members[member];
+        geoKey = _memberGeoKey[member];
+        regionKey = _memberRegionKey[member];
+        countryKey = _memberCountryKey[member];
+        return (
+            st.registered,
+            st.registeredAt,
+            geoKey,
+            regionKey,
+            countryKey,
+            st.ircPillars,
+            _geoCounted[geoKey],
+            regionKey != bytes32(0) ? _regionCounted[regionKey] : 0
+        );
+    }
+
+    /**
      * @inheritdoc IResilience
      */
     function recordCampaignHosting(

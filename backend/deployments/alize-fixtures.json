@@ -1,7 +1,7 @@
 {
   "network": "alize",
   "chainId": "69331",
-  "seededAt": "2026-12-19T00:17:16.802Z",
+  "seededAt": "2026-12-20T07:47:50.606Z",
   "fixtures": [
     {
       "key": "cacn",
@@ -29,16 +29,16 @@
       "description": "Lieu dédié à la création contemporaine, résidences d'artistes et expositions monographiques au cœur du Gard.",
       "isBoostable": true,
       "actionCount": 1,
-      "id": "member-5aad800a9961",
-      "address": "0x5aAD800A9961c5cFe88ED503066FffA14024e085",
-      "walletAddress": "0x201c96035A7AE76d8A9b9bf60460EBbedEa6332F",
+      "id": "member-3488dd069521",
+      "address": "0x3488DD0695217523E29655122615c5dD51B11dEe",
+      "walletAddress": "0x2c061B6077F68f6003D3174c4B84B71Dcbc6443E",
       "cardId": "1",
       "regionCode": "76",
       "isActive": true,
       "liquidAlze": "2.0",
       "lockedAlze": "9.6",
-      "regTxHash": "0x93246f66ed464dbb59dd593ef9af13e48278ab7343c92373d82de787f96637be",
-      "createdAt": "2026-12-19T00:16:38.400Z"
+      "regTxHash": "0x87e794281105b4913dced82efaa583f405a426c46d63a69800582f2def62e509",
+      "createdAt": "2026-12-20T07:47:12.433Z"
     },
     {
       "key": "adc",
@@ -65,16 +65,16 @@
       "description": "Artist-run space indépendant dédié aux pratiques expérimentales, éditions et rencontres publiques.",
       "isBoostable": true,
       "actionCount": 1,
-      "id": "member-049081b40f30",
-      "address": "0x049081B40F30E93B4d1f69a7D85a285272B01e0B",
-      "walletAddress": "0x0f0EDFF4360C45e997461DB5944aCE610a35a107",
+      "id": "member-27a73305199f",
+      "address": "0x27a73305199FAD078d6555cBDC7c952AE1E8d140",
+      "walletAddress": "0xbb6766E04110F04ee74b3495E8D6aAEeE699eeFb",
       "cardId": "2",
       "regionCode": "76",
       "isActive": true,
       "liquidAlze": "2.0",
       "lockedAlze": "9.6",
-      "regTxHash": "0xa13cdd540bdfa8db84008c95cdcc718356bf290c7c5715d5a5c327e912f3f17b",
-      "createdAt": "2026-12-19T00:16:44.550Z"
+      "regTxHash": "0x5ca6f8c37065ef677b6a3b787b0954b1b261e92fdd7c5278614fcb6eb0d1898b",
+      "createdAt": "2026-12-20T07:47:18.198Z"
     },
     {
       "key": "raco",
@@ -100,16 +100,16 @@
       ],
       "description": "Réseau fédérant les centres d'art, espaces indépendants et collectifs du territoire.",
       "isBoostable": true,
-      "id": "member-cdf119725b50",
-      "address": "0xCdf119725B503e63b657Ae7feF752f9B937B95c6",
-      "walletAddress": "0x665309de8B907184bDc6bc8A2A365F4Be51127F4",
+      "id": "member-be14abba3a11",
+      "address": "0xBE14abBA3A11c7aCFE7d087Ec4EA00fa1A34618e",
+      "walletAddress": "0xfb92eB39994C348Ef9A978F66321b45a1fCd2bF0",
       "cardId": "3",
       "regionCode": "76",
       "isActive": true,
       "liquidAlze": "0.0",
       "lockedAlze": "9.6",
-      "regTxHash": "0x5508b7bec135034762b854f5de9484759a0f90ac11e0218f19661d4492f491a7",
-      "createdAt": "2026-12-19T00:16:48.487Z"
+      "regTxHash": "0x52f65aa3d81787f038a0bc92c37de17febcc4c70092684a6304eca040183a398",
+      "createdAt": "2026-12-20T07:47:22.248Z"
     },
     {
       "key": "vidourle",
@@ -134,16 +134,16 @@
       ],
       "description": "Collectif d'artistes plasticiens implanté à Sauve.",
       "isBoostable": false,
-      "id": "member-0827d690c8f2",
-      "address": "0x0827D690C8F2Ba2f9Cb34133a84479BF10a4aaBE",
-      "walletAddress": "0x5a11B7F94C1FB594C160C5A63D0BeB686866c425",
+      "id": "member-7dfaf1c8d414",
+      "address": "0x7DFaF1c8D4143A3795E6b65EC279452C04C6bb0C",
+      "walletAddress": "0x8D644c2F4ff2a2CF245C8c64832acA733b029a4e",
       "cardId": "4",
       "regionCode": "76",
       "isActive": true,
       "liquidAlze": "0.0",
       "lockedAlze": "9.6",
-      "regTxHash": "0x45203a951c9537bed0696f8c35d7447a0b7b901835bd03547c490a2fba1f5c16",
-      "createdAt": "2026-12-19T00:16:52.441Z"
+      "regTxHash": "0x713680290cf792a4e2b2935567b65957cad75e83e01ddcf51788651709b202d9",
+      "createdAt": "2026-12-20T07:47:26.643Z"
     },
     {
       "key": "montmartre",
@@ -168,16 +168,16 @@
       ],
       "description": "Atelier de création plastique et gravure contemporaine à Montmartre.",
       "isBoostable": false,
-      "id": "member-de846b605c3c",
-      "address": "0xde846B605c3ceB9477bf8A3121e3d8A4f1b4bE20",
-      "walletAddress": "0xD59c7d072132C5504BBCeD170349F9E8B5F80D2F",
+      "id": "member-54153b4f547d",
+      "address": "0x54153b4F547dC00ffEC96743E8f1b0991EDC026b",
+      "walletAddress": "0x5235F0A9bd7D18Ded8a39394651e19346095c564",
       "cardId": "5",
       "regionCode": "11",
       "isActive": true,
       "liquidAlze": "0.0",
       "lockedAlze": "9.6",
-      "regTxHash": "0x82cb9d766746f50a42412ef279c3d0d1a2c4cb9a09a3fd6c7e01b32a0de9c9fb",
-      "createdAt": "2026-12-19T00:16:56.385Z"
+      "regTxHash": "0x91d9331296ee7e4a4e4aa8b784ac7c89f2a2dc86319eedd73e779a51620c0c9f",
+      "createdAt": "2026-12-20T07:47:30.511Z"
     },
     {
       "key": "fabrique",
@@ -202,16 +202,16 @@
       ],
       "description": "Lieu d'exposition et de médiation dédié aux scènes émergentes en Auvergne-Rhône-Alpes.",
       "isBoostable": true,
-      "id": "member-13f7bbff0fab",
-      "address": "0x13F7BbFf0faBB62FC3Cc9d578c281e332fBAf867",
-      "walletAddress": "0x5eF333794b7F376ceb3814B04c1Dfe133eB2c2CD",
+      "id": "member-b01266adb0ed",
+      "address": "0xb01266Adb0EDf5f83aa7bb5f6c4eaf0f731F1947",
+      "walletAddress": "0x7Bc7417d753DE40aF37aDfb587b39AdB936ceC1c",
       "cardId": "6",
       "regionCode": "84",
       "isActive": true,
       "liquidAlze": "0.0",
       "lockedAlze": "9.6",
-      "regTxHash": "0xa17efbc11dfe043311cd3635bb06117ea04e3be18540620542cd4906b8211b33",
-      "createdAt": "2026-12-19T00:17:00.319Z"
+      "regTxHash": "0xf2afe752b5dea15b08a65e74bc5ef00d5e8e8341ac2550ef5aa333bc2ec53ae2",
+      "createdAt": "2026-12-20T07:47:34.429Z"
     },
     {
       "key": "garonne",
@@ -236,16 +236,16 @@
       ],
       "description": "Plateforme de commissariat d'exposition et de recherche territoriale en Nouvelle-Aquitaine.",
       "isBoostable": false,
-      "id": "member-6f51feefeea2",
-      "address": "0x6f51FEEfeea2b5B418941aD00C997200e7d70264",
-      "walletAddress": "0x834e106eF792ab89761B1348AD4E0d008B55cA04",
+      "id": "member-86b79348f3e0",
+      "address": "0x86b79348f3e0C8c2E609Ee1D5de75418963fa5DF",
+      "walletAddress": "0x7aA7D0f0093cfA45f6F04aa771f7838D8cdFdea6",
       "cardId": "7",
       "regionCode": "75",
       "isActive": true,
       "liquidAlze": "0.0",
       "lockedAlze": "9.6",
-      "regTxHash": "0xeb82d8a8f07df80ef456849394a441139b18b20dfbccad4eec9d47bbe939c39a",
-      "createdAt": "2026-12-19T00:17:04.351Z"
+      "regTxHash": "0xf7b0c6ef1cded9534242fa9fa7b7de6e725bc3a55d09572aadfbecc6559feed1",
+      "createdAt": "2026-12-20T07:47:38.558Z"
     },
     {
       "key": "camille",
@@ -273,17 +273,17 @@
       "boostKey": "cacn",
       "donationShareBps": 5000,
       "actionCount": 5,
-      "id": "member-996a6bb24263",
-      "address": "0x996A6Bb24263558678a4782bc51090ec385B5B94",
-      "walletAddress": "0x02Bc2F34B88E09C4dc30078115eDA3d5D4c1039A",
+      "id": "member-117c5565d541",
+      "address": "0x117c5565d541ba9b920B138Ff652c4469a54B1Dc",
+      "walletAddress": "0xF8B4f28C4Fb16498325E7dD31d7878B71C35b435",
       "cardId": "8",
       "regionCode": "76",
       "isActive": true,
       "liquidAlze": "10.0",
       "lockedAlze": "9.6",
-      "regTxHash": "0x94646087b45c200597ad859b97f8f0b40ddf7c8accd482af01393b7b87cef36f",
+      "regTxHash": "0x9fe5d471935b24960a2fb826bd478285c6d47ccb85002302009600523d10d891",
       "boostBeneficiaryName": "CACN",
-      "createdAt": "2026-12-19T00:17:16.802Z"
+      "createdAt": "2026-12-20T07:47:50.605Z"
     }
   ]
 }

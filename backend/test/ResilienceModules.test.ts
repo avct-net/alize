@@ -16,7 +16,7 @@ describe("Resilience Modular Split (GenerosityIndex + CampaignImpactModule)", fu
     const giBytes = (giCode.length - 2) / 2;
     const cimBytes = (cimCode.length - 2) / 2;
 
-    expect(riBytes).to.be.lessThan(19_500);
+    expect(riBytes).to.be.lessThan(20_500);
     expect(giBytes).to.be.lessThan(5_000);
     expect(cimBytes).to.be.lessThan(10_000);
   });

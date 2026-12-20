@@ -110,6 +110,7 @@ export async function deployAlizeAA(connection: NetworkConnection) {
       "CampaignManager",
       "SupportCoupon",
       "EditorialImpactIndex",
+      "ResilienceLifecycleModule",
     ];
     for (const name of targetNames) {
       const addr = c[name];

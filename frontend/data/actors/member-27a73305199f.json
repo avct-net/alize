@@ -1,6 +1,6 @@
 {
-  "id": "member-049081b40f30",
-  "address": "0x049081B40F30E93B4d1f69a7D85a285272B01e0B",
+  "id": "member-27a73305199f",
+  "address": "0x27a73305199FAD078d6555cBDC7c952AE1E8d140",
   "cardId": "2",
   "memberType": 10,
   "name": "Atelier des Cévennes",
@@ -22,5 +22,5 @@
   "description": "Artist-run space indépendant dédié aux pratiques expérimentales, éditions et rencontres publiques.",
   "isBoostable": true,
   "isActive": true,
-  "createdAt": "2026-12-19T00:16:44.550Z"
+  "createdAt": "2026-12-20T07:47:18.198Z"
 }

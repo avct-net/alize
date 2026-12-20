@@ -1,6 +1,6 @@
 {
-  "id": "member-5aad800a9961",
-  "address": "0x5aAD800A9961c5cFe88ED503066FffA14024e085",
+  "id": "member-3488dd069521",
+  "address": "0x3488DD0695217523E29655122615c5dD51B11dEe",
   "cardId": "1",
   "memberType": 7,
   "name": "Centre d'Art Contemporain de Nîmes",
@@ -23,5 +23,5 @@
   "description": "Lieu dédié à la création contemporaine, résidences d'artistes et expositions monographiques au cœur du Gard.",
   "isBoostable": true,
   "isActive": true,
-  "createdAt": "2026-12-19T00:16:38.400Z"
+  "createdAt": "2026-12-20T07:47:12.433Z"
 }

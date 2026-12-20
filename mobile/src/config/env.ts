@@ -30,40 +30,48 @@ export const alizeChain = defineChain({
 
 export const CONTRACT_ADDRESSES = {
   Alize: (process.env.EXPO_PUBLIC_ALIZE_ADDRESS?.trim() ||
-    "0x84c9Eb483085725d33492Bc56121a5a3F67AD95a") as Address,
+    "0x55Abd3B14b3C9C6338dac12222d56843f85A1Aef") as Address,
   AlizeTreasury: (process.env.EXPO_PUBLIC_ALIZE_TREASURY_ADDRESS?.trim() ||
-    "0x79f3969c19D15f0119dDb58eaF07e1D6eAFeE99a") as Address,
+    "0x65576A61B9BE3Efaf4FE378349f4e13C3C842a39") as Address,
   WalletFactory: (process.env.EXPO_PUBLIC_WALLET_FACTORY_ADDRESS?.trim() ||
-    "0xa0A0cc29DBbb06E6B29BdfB2b793c9277a8587a3") as Address,
+    "0xC72EC023334a8c1Ac1747A4Ce9c0954f49eaF93b") as Address,
   ResilienceIndex: (process.env.EXPO_PUBLIC_RESILIENCE_INDEX_ADDRESS?.trim() ||
-    "0x604A1045b45f2283AbDC1E6a4dF44e01F53aDee3") as Address,
+    "0xD5C27a6B0A5cc155a0eDDeE6D0A2b603B12bCFC6") as Address,
   MembershipCard: (process.env.EXPO_PUBLIC_MEMBERSHIP_CARD_ADDRESS?.trim() ||
-    "0xb61285789F19d6fe0B6ad2EC96547251EAA40165") as Address,
+    "0x91be8263f4B9d2d75A2c58066Cec10bDa4D1FB09") as Address,
   MembershipRegistry: (process.env.EXPO_PUBLIC_MEMBERSHIP_REGISTRY_ADDRESS?.trim() ||
-    "0xA8CEE75f7CF4C04291cFeD906BDC7c39041ee937") as Address,
+    "0x596B3dFc686733d7c02256d65DbCC73B71034FAf") as Address,
   AlizeStaking: (process.env.EXPO_PUBLIC_ALIZE_STAKING_ADDRESS?.trim() ||
-    "0x275becC3773AC5401d75B34deB23fc0639455691") as Address,
+    "0x2af33ACA286e49f9d2876ba07E8Cc2746EaD00EF") as Address,
   ImpactCertificate: (process.env.EXPO_PUBLIC_IMPACT_CERTIFICATE_ADDRESS?.trim() ||
-    "0x534644De1029380735370B7Fe5C627BEE265e1dd") as Address,
+    "0x742261a882f0fDf225ef6e3c9f4392164875B130") as Address,
   ActionValidator: (process.env.EXPO_PUBLIC_ACTION_VALIDATOR_ADDRESS?.trim() ||
-    "0xFabDd3E2bC780BE19a247999b51be66846A89014") as Address,
+    "0xB07C083Ae208b9090516Ca32F62234eb47529bb4") as Address,
   CampaignManager: (process.env.EXPO_PUBLIC_CAMPAIGN_MANAGER_ADDRESS?.trim() ||
-    "0xFD7a3eb33e3590F10576CFA2dec879EBA7b8F1A7") as Address,
+    "0x924C369206cB653eB505265B774346029Ab371e4") as Address,
   SupportCoupon: (process.env.EXPO_PUBLIC_SUPPORT_COUPON_ADDRESS?.trim() ||
-    "0xf8eDF3d0f440D99920eA363141B335F96b8eD11e") as Address,
+    "0x878776af01664B015C34eF28Fc3AFfdB859e4F66") as Address,
   PriceOracle: (process.env.EXPO_PUBLIC_PRICE_ORACLE_ADDRESS?.trim() ||
-    "0xddefffcbDBd281f5e591738546F693703690e437") as Address,
+    "0x887044C34d5BE48A8FE2b2A1cdcd52F4f1544BAD") as Address,
   EditorialImpactIndex: (process.env.EXPO_PUBLIC_EDITORIAL_IMPACT_INDEX_ADDRESS?.trim() ||
-    "0xDc8014386BadCe50aC016D2cCCa2CC11E0034644") as Address,
+    "0x312046A552b0DE3506F43A812e0e17625471D95E") as Address,
+  GenerosityIndex: (process.env.EXPO_PUBLIC_GENEROSITY_INDEX_ADDRESS?.trim() ||
+    "0xF678F0dcf702a491DbC285474C9013aBd3d9a254") as Address,
+  CampaignImpactModule: (process.env.EXPO_PUBLIC_CAMPAIGN_IMPACT_MODULE_ADDRESS?.trim() ||
+    "0xF8c56e88BD31932DF950c0d2128c29EEE883822A") as Address,
+  GeographyRegistry: (process.env.EXPO_PUBLIC_GEOGRAPHY_REGISTRY_ADDRESS?.trim() ||
+    "0x4473c6230f8C68F43DF21aD570010d0ae8f3726d") as Address,
+  ResilienceLifecycleModule: (process.env.EXPO_PUBLIC_RESILIENCE_LIFECYCLE_MODULE_ADDRESS?.trim() ||
+    "0xf157A2ecaA0D37CF92Aa666FC70591B0ffE94915") as Address,
 } as const;
 
 export const AA_CONFIG = {
   entryPointAddress: (process.env.EXPO_PUBLIC_ENTRYPOINT_ADDRESS?.trim() ||
-    "0xe2D96837cf02A538296406Fe18b8c15119C4Ae27") as Address,
+    "0x67FD49b2f23c75813692C14E77AfAAe306d0a529") as Address,
   factoryAddress: (process.env.EXPO_PUBLIC_AA_FACTORY_ADDRESS?.trim() ||
-    "0x1552581D82aa166f31b8Ee67e5f0683871Cc1aed") as Address,
+    "0x7F76e7A2f3c78292E39aAE5bf702bB59a0751086") as Address,
   paymasterAddress: (process.env.EXPO_PUBLIC_PAYMASTER_ADDRESS?.trim() ||
-    "0x194799C5e88E3B653634b1bd0A2a1E0868c2F806") as Address,
+    "0xBED7E9Ba1B5D9DA0441C73526718975f5a3Be0a3") as Address,
   paymasterUrl: `${API_BASE_URL}/api/aa/paymaster`,
   bundlerUrl: `${API_BASE_URL}/api/aa/bundler`,
   isConfigured: true,

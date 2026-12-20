@@ -278,6 +278,13 @@ export async function deployAndSeedAlizeFixture(connection: NetworkConnection) {
   );
   await geographyRegistry.waitForDeployment();
 
+  const resilienceLifecycle = await ethers.deployContract(
+    "ResilienceLifecycleModule",
+    [await resilienceIndex.getAddress(), adminMultisig, daoGovernor],
+    deployer,
+  );
+  await resilienceLifecycle.waitForDeployment();
+
   // --- Câblage des rôles et configuration initiale ---
   const ISSUER_ROLE = ethers.keccak256(ethers.toUtf8Bytes("ISSUER_ROLE"));
   const REGISTRY_ROLE = ethers.keccak256(ethers.toUtf8Bytes("REGISTRY_ROLE"));
@@ -314,10 +321,12 @@ export async function deployAndSeedAlizeFixture(connection: NetworkConnection) {
   const giAddr = await generosityIndex.getAddress();
   const cimAddr = await campaignImpactModule.getAddress();
   const geoAddr = await geographyRegistry.getAddress();
+  const rlmAddr = await resilienceLifecycle.getAddress();
 
   const cardBaseURI = process.env.CARD_BASE_URI?.trim() || "https://alizechain.org/api/metadata/cards/";
   await (await membershipRegistry.connect(adminSigner).setGeographyRegistry(geoAddr)).wait();
   await (await geographyRegistry.connect(adminSigner).grantRole(REGISTRY_ROLE, regAddr)).wait();
+  await (await resilienceIndex.connect(adminSigner).grantRole(RECORDER_ROLE, rlmAddr)).wait();
   await (await membershipCard.connect(adminSigner).setRegistry(regAddr)).wait();
   await (await membershipCard.connect(adminSigner).setBaseURI(cardBaseURI)).wait();
   await (await membershipCard.connect(adminSigner).grantRole(ISSUER_ROLE, regAddr)).wait();
@@ -1085,6 +1094,7 @@ export async function deployAndSeedAlizeFixture(connection: NetworkConnection) {
       GenerosityIndex: giAddr,
       CampaignImpactModule: cimAddr,
       GeographyRegistry: geoAddr,
+      ResilienceLifecycleModule: rlmAddr,
     },
     genesisCampaignId: "1",
     initialCouponSeriesId: "1",

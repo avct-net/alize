@@ -186,6 +186,11 @@ export function makeDeployFixture(ethers: HardhatEthers) {
       [adminMultisig.address, adminMultisig.address],
       deployer,
     );
+    const resilienceLifecycle = await ethers.deployContract(
+      "ResilienceLifecycleModule",
+      [await resilienceIndex.getAddress(), adminMultisig.address, adminMultisig.address],
+      deployer,
+    );
 
     const regAddr = await membershipRegistry.getAddress();
     const stkAddr = await alizeStaking.getAddress();
@@ -198,10 +203,12 @@ export function makeDeployFixture(ethers: HardhatEthers) {
     const giAddr = await generosityIndex.getAddress();
     const cimAddr = await campaignImpactModule.getAddress();
     const geoAddr = await geographyRegistry.getAddress();
+    const rlmAddr = await resilienceLifecycle.getAddress();
 
     // Wire roles
     await membershipRegistry.connect(adminMultisig).setGeographyRegistry(geoAddr);
     await geographyRegistry.connect(adminMultisig).grantRole(roles.REGISTRY_ROLE, regAddr);
+    await resilienceIndex.connect(adminMultisig).grantRole(roles.RECORDER_ROLE, rlmAddr);
     await actionValidator.connect(adminMultisig).setEditorialImpactIndex(eiAddr);
     await editorialImpact.connect(adminMultisig).grantRole(roles.RECORDER_ROLE, avAddr);
     await membershipCard.connect(adminMultisig).setRegistry(regAddr);
@@ -327,6 +334,7 @@ export function makeDeployFixture(ethers: HardhatEthers) {
       generosityIndex,
       campaignImpactModule,
       geographyRegistry,
+      resilienceLifecycle,
     };
   };
 }

@@ -1,6 +1,6 @@
 {
-  "id": "member-13f7bbff0fab",
-  "address": "0x13F7BbFf0faBB62FC3Cc9d578c281e332fBAf867",
+  "id": "member-b01266adb0ed",
+  "address": "0xb01266Adb0EDf5f83aa7bb5f6c4eaf0f731F1947",
   "cardId": "6",
   "memberType": 7,
   "name": "La Fabrique Contemporaine",
@@ -21,5 +21,5 @@
   "description": "Lieu d'exposition et de médiation dédié aux scènes émergentes en Auvergne-Rhône-Alpes.",
   "isBoostable": true,
   "isActive": true,
-  "createdAt": "2026-12-19T00:17:00.319Z"
+  "createdAt": "2026-12-20T07:47:34.429Z"
 }

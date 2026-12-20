@@ -1,25 +1,26 @@
 {
   "network": "alize",
   "chainId": "69331",
-  "entryPointSource": "CanonicalOrExisting",
+  "entryPointSource": "AlizeEntryPointV07",
   "adminMultisig": "0x2b3e3Ab0F03Db281CF3f155bea3E2154755bE10F",
   "paymasterSigner": "0x2b3e3Ab0F03Db281CF3f155bea3E2154755bE10F",
   "whitelistedTargets": [
-    "MembershipRegistry:0xA8CEE75f7CF4C04291cFeD906BDC7c39041ee937",
-    "ActionValidator:0xFabDd3E2bC780BE19a247999b51be66846A89014",
-    "AlizeStaking:0x275becC3773AC5401d75B34deB23fc0639455691",
-    "Alize:0x84c9Eb483085725d33492Bc56121a5a3F67AD95a",
-    "AlizeTreasury:0x79f3969c19D15f0119dDb58eaF07e1D6eAFeE99a",
-    "CampaignManager:0xFD7a3eb33e3590F10576CFA2dec879EBA7b8F1A7",
-    "SupportCoupon:0xf8eDF3d0f440D99920eA363141B335F96b8eD11e",
-    "EditorialImpactIndex:0xDc8014386BadCe50aC016D2cCCa2CC11E0034644",
-    "WalletFactory(dynamic AlizeWallet):0xa0A0cc29DBbb06E6B29BdfB2b793c9277a8587a3"
+    "MembershipRegistry:0x596B3dFc686733d7c02256d65DbCC73B71034FAf",
+    "ActionValidator:0xB07C083Ae208b9090516Ca32F62234eb47529bb4",
+    "AlizeStaking:0x2af33ACA286e49f9d2876ba07E8Cc2746EaD00EF",
+    "Alize:0x55Abd3B14b3C9C6338dac12222d56843f85A1Aef",
+    "AlizeTreasury:0x65576A61B9BE3Efaf4FE378349f4e13C3C842a39",
+    "CampaignManager:0x924C369206cB653eB505265B774346029Ab371e4",
+    "SupportCoupon:0x878776af01664B015C34eF28Fc3AFfdB859e4F66",
+    "EditorialImpactIndex:0x312046A552b0DE3506F43A812e0e17625471D95E",
+    "ResilienceLifecycleModule:0xf157A2ecaA0D37CF92Aa666FC70591B0ffE94915",
+    "WalletFactory(dynamic AlizeWallet):0xC72EC023334a8c1Ac1747A4Ce9c0954f49eaF93b"
   ],
   "paymasterDepositWei": "100000000000000000",
   "contracts": {
-    "EntryPointV07": "0xe2D96837cf02A538296406Fe18b8c15119C4Ae27",
-    "AlizeSmartAccountImpl": "0x0fCa51bEF51B9111BA722233C5b0b2efA7BF8d91",
-    "AlizeSmartAccountFactory": "0x1552581D82aa166f31b8Ee67e5f0683871Cc1aed",
-    "AlizeVerifyingPaymaster": "0x194799C5e88E3B653634b1bd0A2a1E0868c2F806"
+    "EntryPointV07": "0x67FD49b2f23c75813692C14E77AfAAe306d0a529",
+    "AlizeSmartAccountImpl": "0x89Df7686d1dCd98D931581AcD5f3cBcB2763a90c",
+    "AlizeSmartAccountFactory": "0x7F76e7A2f3c78292E39aAE5bf702bB59a0751086",
+    "AlizeVerifyingPaymaster": "0xBED7E9Ba1B5D9DA0441C73526718975f5a3Be0a3"
   }
 }
